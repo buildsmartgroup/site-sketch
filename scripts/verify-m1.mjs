@@ -51,6 +51,7 @@ try {
 
   await page.screenshot({ path: `${shots}/01-sketch-list.png` });
   await page.getByRole("button", { name: "New sketch" }).click();
+  await page.locator("#choose-ndis").click();
   await page.waitForSelector("#screen-editor:not([hidden]) canvas");
   await page.waitForFunction(() => document.querySelector("#snap-readout")?.textContent?.includes("10"));
   await page.screenshot({ path: `${shots}/02-empty-editor.png` });

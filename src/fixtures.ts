@@ -1,7 +1,8 @@
 import { distanceToSegment, pointAlong, pointInPolygon, projectOnWall, snapPoint, snapScalar, wallFrame } from "./geometry";
-import type { Fixture, FixtureKind, Point, QuarterTurn, Side, Wall } from "./types";
+import type { Fixture, FixtureKind, JobType, Point, QuarterTurn, Side, Wall } from "./types";
 
 export type Anchor = "back" | "corner" | "center";
+export type Audience = "ndis" | "private" | "both";
 
 export type FixtureSpec = {
   label: string;
@@ -17,6 +18,8 @@ export type FixtureSpec = {
   overhead: boolean;
   electrical: boolean;
   heightLabel: string | null;
+  /** Which job types offer this kind. Palette entries can still specialise width and options. */
+  audience: Audience;
 };
 
 export const FIXTURE_ORDER: FixtureKind[] = [
@@ -37,24 +40,102 @@ export const FIXTURE_ORDER: FixtureKind[] = [
   "turning",
 ];
 
+const ndis = { recess: false, overhead: false, electrical: false, heightLabel: null, audience: "ndis" as const };
+const shared = { recess: false, overhead: false, electrical: false, heightLabel: null, audience: "both" as const };
+const residential = { recess: false, overhead: false, electrical: false, heightLabel: null, audience: "private" as const };
+
 export const CATALOG: Record<FixtureKind, FixtureSpec> = {
-  toilet: { label: "Toilet", width: 360, depth: 700, affl: 460, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: false, heightLabel: null },
-  basin: { label: "Basin", width: 720, depth: 450, affl: 850, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: false, heightLabel: null },
-  vanity: { label: "Vanity", width: 900, depth: 460, affl: 850, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: false, heightLabel: null },
-  shower: { label: "Shower", width: 1200, depth: 1200, affl: 0, height: 0, diameter: 0, anchor: "center", recess: false, overhead: false, electrical: false, heightLabel: null },
-  bath: { label: "Bath", width: 1675, depth: 760, affl: 0, height: 0, diameter: 0, anchor: "center", recess: false, overhead: false, electrical: false, heightLabel: null },
-  // 600 mm is the toilet-side rail: shorter than a towel bar. The 32 mm tube, 50 mm standoff and end flanges are the straight-rail block's section (overall projection 82 mm).
-  grab: { label: "Grab rail", width: 600, depth: 82, affl: 800, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: false, heightLabel: null },
-  "grab-l": { label: "L grab", width: 800, depth: 800, affl: 800, height: 700, diameter: 0, anchor: "corner", recess: false, overhead: false, electrical: false, heightLabel: "Vertical leg" },
-  curtain: { label: "Curtain", width: 1200, depth: 40, affl: 2400, height: 0, diameter: 0, anchor: "back", recess: false, overhead: true, electrical: false, heightLabel: null },
-  niche: { label: "Niche", width: 600, depth: 90, affl: 1000, height: 400, diameter: 0, anchor: "back", recess: true, overhead: false, electrical: false, heightLabel: "Opening height" },
-  mirror: { label: "Mirror", width: 750, depth: 150, affl: 1050, height: 1100, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: false, heightLabel: "Cabinet height" },
-  gpo: { label: "GPO", width: 117, depth: 74, affl: 300, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: true, heightLabel: null },
-  switch: { label: "Switch", width: 75, depth: 40, affl: 1100, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: true, heightLabel: null },
-  exhaust: { label: "Exhaust", width: 332, depth: 332, affl: 2400, height: 0, diameter: 0, anchor: "center", recess: false, overhead: true, electrical: true, heightLabel: null },
-  light: { label: "Light", width: 220, depth: 220, affl: 2400, height: 0, diameter: 0, anchor: "center", recess: false, overhead: true, electrical: true, heightLabel: null },
-  turning: { label: "Turning", width: 1540, depth: 1540, affl: 0, height: 0, diameter: 1540, anchor: "center", recess: false, overhead: false, electrical: false, heightLabel: null },
+  toilet: { label: "Toilet", width: 360, depth: 700, affl: 460, height: 0, diameter: 0, anchor: "back", ...ndis },
+  "toilet-cc": { label: "Close-coupled", width: 450, depth: 670, affl: 400, height: 0, diameter: 0, anchor: "back", ...residential },
+  "toilet-wh": { label: "Wall-hung WC", width: 360, depth: 540, affl: 400, height: 0, diameter: 0, anchor: "back", ...residential },
+  basin: { label: "Basin", width: 720, depth: 450, affl: 850, height: 0, diameter: 0, anchor: "back", ...shared },
+  vanity: { label: "Vanity", width: 900, depth: 460, affl: 850, height: 0, diameter: 0, anchor: "back", ...shared },
+  shower: { label: "Shower", width: 1200, depth: 1200, affl: 0, height: 0, diameter: 0, anchor: "center", ...shared },
+  bath: { label: "Bath", width: 1675, depth: 760, affl: 0, height: 0, diameter: 0, anchor: "center", ...shared },
+  "bath-free": { label: "Freestanding", width: 1700, depth: 800, affl: 0, height: 0, diameter: 0, anchor: "center", ...residential },
+  grab: { label: "Grab rail", width: 600, depth: 82, affl: 800, height: 0, diameter: 0, anchor: "back", ...ndis },
+  "grab-l": { label: "L grab", width: 800, depth: 800, affl: 800, height: 700, diameter: 0, anchor: "corner", heightLabel: "Vertical leg", recess: false, overhead: false, electrical: false, audience: "ndis" },
+  curtain: { label: "Curtain", width: 1200, depth: 40, affl: 2400, height: 0, diameter: 0, anchor: "back", recess: false, overhead: true, electrical: false, heightLabel: null, audience: "ndis" },
+  niche: { label: "Niche", width: 600, depth: 90, affl: 1000, height: 400, diameter: 0, anchor: "back", recess: true, overhead: false, electrical: false, heightLabel: "Opening height", audience: "both" },
+  mirror: { label: "Mirror", width: 750, depth: 150, affl: 1050, height: 1100, diameter: 0, anchor: "back", heightLabel: "Cabinet height", recess: false, overhead: false, electrical: false, audience: "both" },
+  gpo: { label: "GPO", width: 117, depth: 74, affl: 300, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: true, heightLabel: null, audience: "both" },
+  switch: { label: "Switch", width: 75, depth: 40, affl: 1100, height: 0, diameter: 0, anchor: "back", recess: false, overhead: false, electrical: true, heightLabel: null, audience: "both" },
+  exhaust: { label: "Exhaust", width: 332, depth: 332, affl: 2400, height: 0, diameter: 0, anchor: "center", recess: false, overhead: true, electrical: true, heightLabel: null, audience: "both" },
+  light: { label: "Light", width: 220, depth: 220, affl: 2400, height: 0, diameter: 0, anchor: "center", recess: false, overhead: true, electrical: true, heightLabel: null, audience: "ndis" },
+  turning: { label: "Turning", width: 1540, depth: 1540, affl: 0, height: 0, diameter: 1540, anchor: "center", ...ndis },
+  towel: { label: "Towel rail", width: 600, depth: 80, affl: 900, height: 0, diameter: 0, anchor: "back", ...residential },
+  "towel-double": { label: "Double towel", width: 600, depth: 120, affl: 900, height: 0, diameter: 0, anchor: "back", ...residential },
+  "towel-heat": { label: "Heated rail", width: 600, depth: 120, affl: 900, height: 800, diameter: 0, anchor: "back", heightLabel: "Rail height", recess: false, overhead: false, electrical: false, audience: "private" },
+  hook: { label: "Robe hook", width: 50, depth: 60, affl: 1600, height: 0, diameter: 0, anchor: "back", ...residential },
+  roll: { label: "Roll holder", width: 150, depth: 80, affl: 700, height: 0, diameter: 0, anchor: "back", ...residential },
 };
+
+export type PaletteItem = {
+  key: string;
+  label: string;
+  audience: Audience;
+  kind?: FixtureKind;
+  tool?: "door" | "cavity";
+  width?: number;
+  depth?: number;
+  diameter?: 1540 | 2070;
+  screen?: boolean;
+  hob?: boolean;
+};
+
+/** NDIS order is the original palette. Private is the residential set. `both` items are in each list once. */
+const NDIS_PALETTE: PaletteItem[] = [
+  { key: "toilet", label: "Toilet", audience: "ndis", kind: "toilet" },
+  { key: "basin", label: "Basin", audience: "both", kind: "basin" },
+  { key: "vanity", label: "Vanity", audience: "both", kind: "vanity" },
+  { key: "shower", label: "Shower", audience: "ndis", kind: "shower" },
+  { key: "bath", label: "Bath", audience: "ndis", kind: "bath" },
+  { key: "grab", label: "Grab", audience: "ndis", kind: "grab" },
+  { key: "grab-l", label: "L grab", audience: "ndis", kind: "grab-l" },
+  { key: "curtain", label: "Curtain", audience: "ndis", kind: "curtain" },
+  { key: "niche", label: "Niche", audience: "both", kind: "niche" },
+  { key: "mirror", label: "Mirror", audience: "both", kind: "mirror" },
+  { key: "gpo", label: "GPO", audience: "both", kind: "gpo" },
+  { key: "switch", label: "Switch", audience: "both", kind: "switch" },
+  { key: "exhaust", label: "Exhaust", audience: "both", kind: "exhaust" },
+  { key: "light", label: "Light", audience: "ndis", kind: "light" },
+  { key: "turn-1540", label: "Turn 1540", audience: "ndis", kind: "turning", diameter: 1540 },
+  { key: "turn-2070", label: "Turn 2070", audience: "ndis", kind: "turning", diameter: 2070 },
+];
+
+const PRIVATE_PALETTE: PaletteItem[] = [
+  { key: "toilet-cc", label: "Close-coupled", audience: "private", kind: "toilet-cc" },
+  { key: "toilet-wh", label: "Wall-hung WC", audience: "private", kind: "toilet-wh" },
+  { key: "vanity-600", label: "Vanity 600", audience: "private", kind: "vanity", width: 600, depth: 460 },
+  { key: "vanity-750", label: "Vanity 750", audience: "private", kind: "vanity", width: 750, depth: 460 },
+  { key: "vanity-900", label: "Vanity 900", audience: "private", kind: "vanity", width: 900, depth: 460 },
+  { key: "vanity-1200", label: "Vanity 1200", audience: "private", kind: "vanity", width: 1200, depth: 460 },
+  { key: "basin-private", label: "Basin", audience: "both", kind: "basin" },
+  { key: "shower-res", label: "Shower", audience: "private", kind: "shower", width: 900, depth: 900, screen: true },
+  { key: "bath-1525", label: "Bath 1525", audience: "private", kind: "bath", width: 1525, depth: 700 },
+  { key: "bath-1675", label: "Bath 1675", audience: "private", kind: "bath", width: 1675, depth: 750 },
+  { key: "bath-free", label: "Freestanding", audience: "private", kind: "bath-free" },
+  { key: "towel", label: "Towel rail", audience: "private", kind: "towel" },
+  { key: "towel-double", label: "Double towel", audience: "private", kind: "towel-double" },
+  { key: "towel-heat", label: "Heated rail", audience: "private", kind: "towel-heat" },
+  { key: "hook", label: "Robe hook", audience: "private", kind: "hook" },
+  { key: "roll", label: "Roll holder", audience: "private", kind: "roll" },
+  { key: "door-820", label: "Door 820", audience: "private", tool: "door" },
+  { key: "csd", label: "Cavity slider", audience: "private", tool: "cavity" },
+  { key: "mirror-private", label: "Mirror", audience: "both", kind: "mirror" },
+  { key: "niche-private", label: "Niche", audience: "both", kind: "niche" },
+  { key: "gpo-private", label: "GPO", audience: "both", kind: "gpo" },
+  { key: "switch-private", label: "Switch", audience: "both", kind: "switch" },
+  { key: "exhaust-private", label: "Exhaust", audience: "both", kind: "exhaust" },
+];
+
+export function paletteFor(jobType: JobType): { primary: PaletteItem[]; accessibility: PaletteItem[] } {
+  if (jobType !== "private") return { primary: NDIS_PALETTE, accessibility: [] };
+  return {
+    primary: PRIVATE_PALETTE,
+    accessibility: NDIS_PALETTE.filter((item) => item.audience === "ndis"),
+  };
+}
 
 export function makeFixture(
   kind: FixtureKind,
@@ -69,6 +150,8 @@ export function makeFixture(
     affl: spec.affl,
     height: spec.height,
     clearance: false,
+    screen: false,
+    hob: false,
     removal: "keep",
     wallId: null,
     along: null,

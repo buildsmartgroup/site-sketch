@@ -139,6 +139,8 @@ describe("fixtures", () => {
         height: 0,
         diameter: 0,
         clearance: false,
+        screen: false,
+        hob: false,
         origin: "existing",
         removal: "keep",
         wallId: null,

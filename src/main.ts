@@ -1,6 +1,6 @@
 import { deleteProject, listProjects, putProject } from "./db";
 import { Editor, type Pending, type PointerInput } from "./editor";
-import { CATALOG } from "./fixtures";
+import { CATALOG, paletteFor, type PaletteItem } from "./fixtures";
 import { niceScaleMm, parseMm } from "./geometry";
 import { screenLabels } from "./labels";
 import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
@@ -8,7 +8,7 @@ import { planToPdfBlob } from "./pdf";
 import { fixtureById, openingById, removalState, roomById, sanitizePlan } from "./plan";
 import { paint } from "./render";
 import { fileStem, saveFile } from "./share";
-import { emptyPlan, isThickness, type DimTarget, type FixtureKind, type PlanMeta, type Project, type Tool, type View } from "./types";
+import { emptyPlan, isThickness, type DimTarget, type JobType, type PlanMeta, type Project, type Tool, type View } from "./types";
 
 const TOOLS: Tool[] = ["select", "room", "wall", "door", "cavity", "window", "fixture", "dim", "callout", "text"];
 const KEYS: Record<string, Tool> = {
@@ -59,25 +59,6 @@ const palette = document.querySelector<HTMLElement>("#palette")!;
 
 const LAST_KEY = "site-sketch:last";
 
-const PALETTE: { kind: FixtureKind; label: string; diameter?: 1540 | 2070 }[] = [
-  { kind: "toilet", label: "Toilet" },
-  { kind: "basin", label: "Basin" },
-  { kind: "vanity", label: "Vanity" },
-  { kind: "shower", label: "Shower" },
-  { kind: "bath", label: "Bath" },
-  { kind: "grab", label: "Grab" },
-  { kind: "grab-l", label: "L grab" },
-  { kind: "curtain", label: "Curtain" },
-  { kind: "niche", label: "Niche" },
-  { kind: "mirror", label: "Mirror" },
-  { kind: "gpo", label: "GPO" },
-  { kind: "switch", label: "Switch" },
-  { kind: "exhaust", label: "Exhaust" },
-  { kind: "light", label: "Light" },
-  { kind: "turning", label: "Turn 1540", diameter: 1540 },
-  { kind: "turning", label: "Turn 2070", diameter: 2070 },
-];
-
 let projects: Project[] = [];
 let current: Project | null = null;
 let suppressSave = false;
@@ -103,9 +84,7 @@ const editor = new Editor({
   },
 });
 
-buildPalette();
-
-document.querySelector<HTMLButtonElement>("#new-sketch")!.addEventListener("click", () => void createSketch());
+document.querySelector<HTMLButtonElement>("#new-sketch")!.addEventListener("click", () => openJobType("create"));
 document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => void showList());
 undoButton.addEventListener("click", () => editor.undo());
 redoButton.addEventListener("click", () => editor.redo());
@@ -116,6 +95,17 @@ document.querySelector<HTMLButtonElement>("#zoom-out")!.addEventListener("click"
 document.querySelector<HTMLButtonElement>("#job")!.addEventListener("click", () => openJob());
 document.querySelector<HTMLButtonElement>("#export-pdf")!.addEventListener("click", () => void exportPdf());
 document.querySelector<HTMLButtonElement>("#export-json")!.addEventListener("click", () => void exportJson());
+document.querySelector<HTMLButtonElement>("#job-type")!.addEventListener("click", () => openJobType("change"));
+document.querySelector<HTMLButtonElement>("#choose-ndis")!.addEventListener("click", () => chooseJobType("ndis"));
+document.querySelector<HTMLButtonElement>("#choose-private")!.addEventListener("click", () => chooseJobType("private"));
+document.querySelector<HTMLButtonElement>("#job-type-cancel")!.addEventListener("click", closeJobType);
+document.querySelector<HTMLButtonElement>("#job-type-backdrop")!.addEventListener("click", closeJobType);
+document.querySelector<HTMLButtonElement>("#palette-ndis")!.addEventListener("click", () => {
+  const extra = document.querySelector<HTMLElement>("#palette-extra")!;
+  const open = extra.hidden;
+  extra.hidden = !open;
+  document.querySelector<HTMLButtonElement>("#palette-ndis")!.setAttribute("aria-expanded", String(open));
+});
 document.querySelector<HTMLButtonElement>("#phase-existing")!.addEventListener("click", () => editor.setSheet("existing"));
 document.querySelector<HTMLButtonElement>("#phase-proposed")!.addEventListener("click", () => editor.setSheet("proposed"));
 
@@ -179,9 +169,28 @@ async function boot(): Promise<void> {
   else renderList();
 }
 
-async function createSketch(): Promise<void> {
+function openJobType(mode: "create" | "change"): void {
+  const layer = document.querySelector<HTMLElement>("#job-type-layer")!;
+  layer.dataset.mode = mode;
+  document.querySelector<HTMLElement>("#job-type-title")!.textContent = mode === "create" ? "New plan" : "Job type";
+  layer.hidden = false;
+}
+
+function closeJobType(): void {
+  document.querySelector<HTMLElement>("#job-type-layer")!.hidden = true;
+}
+
+function chooseJobType(jobType: JobType): void {
+  const mode = document.querySelector<HTMLElement>("#job-type-layer")!.dataset.mode;
+  closeJobType();
+  if (mode === "change") editor.setJobType(jobType);
+  else void createSketch(jobType);
+}
+
+async function createSketch(jobType: JobType): Promise<void> {
   const now = Date.now();
   const plan = emptyPlan();
+  plan.jobType = jobType;
   plan.meta.date = new Date(now).toISOString().slice(0, 10);
   const project: Project = {
     id: crypto.randomUUID(),
@@ -282,9 +291,11 @@ function renderRow(project: Project): HTMLLIElement {
   meta.className = "project-meta";
   const walls = project.plan?.walls?.length ?? 0;
   const fixtures = project.plan?.fixtures?.length ?? 0;
-  meta.textContent = fixtures
-    ? `${formatWhen(project.updatedAt)} · ${walls} walls · ${fixtures} fixtures`
-    : `${formatWhen(project.updatedAt)} · ${walls} ${walls === 1 ? "wall" : "walls"}`;
+  const job = project.plan?.jobType === "private" ? "Private" : "NDIS";
+  const counts = fixtures
+    ? `${walls} walls · ${fixtures} fixtures`
+    : `${walls} ${walls === 1 ? "wall" : "walls"}`;
+  meta.textContent = `${job} · ${formatWhen(project.updatedAt)} · ${counts}`;
   open.append(name, meta);
   open.addEventListener("click", () => void openProject(project));
 
@@ -506,6 +517,15 @@ function renderInspector(): void {
         editor.setFixtureFields(fixture.id, { clearance: !fixture.clearance });
       }));
     }
+    if (fixture.screen) {
+      const hobless = button("Hobless", () => editor.setFixtureFields(fixture.id, { hob: false }));
+      const hob = button("Hob", () => editor.setFixtureFields(fixture.id, { hob: true }));
+      hobless.classList.add("chip");
+      hob.classList.add("chip");
+      hobless.setAttribute("aria-pressed", String(!fixture.hob));
+      hob.setAttribute("aria-pressed", String(fixture.hob));
+      inspector.append(hobless, hob);
+    }
     if (fixture.kind === "turning") {
       inspector.append(button("1540", () => editor.setFixtureFields(fixture.id, { diameter: 1540 })));
       inspector.append(button("2070", () => editor.setFixtureFields(fixture.id, { diameter: 2070 })));
@@ -593,22 +613,57 @@ function renderChrome(): void {
     button.setAttribute("aria-checked", String(Number(button.dataset.thickness) === editor.thickness));
   }
   palette.hidden = editor.tool !== "fixture";
-  for (const button of palette.querySelectorAll<HTMLButtonElement>("button")) {
-    const kind = button.dataset.fixture;
-    const diameter = Number(button.dataset.diameter);
-    const on = editor.fixtureKind === kind && (kind !== "turning" || diameter === editor.turningDiameter);
-    button.setAttribute("aria-pressed", String(on));
-  }
+  syncPalette();
+  const jobTypeButton = document.querySelector<HTMLButtonElement>("#job-type")!;
+  jobTypeButton.textContent = editor.plan.jobType === "private" ? "Private" : "NDIS";
   if (current) projectName.textContent = current.name;
 }
 
-function buildPalette(): void {
-  for (const item of PALETTE) {
-    const control = button(item.label, () => editor.setFixtureKind(item.kind, item.diameter));
-    control.dataset.fixture = item.kind;
-    if (item.diameter) control.dataset.diameter = String(item.diameter);
-    palette.append(control);
+let paletteJob = "";
+
+function syncPalette(): void {
+  const job = editor.plan.jobType;
+  if (paletteJob === job && document.querySelector("#palette-main")!.childElementCount > 0) {
+    markPalette();
+    return;
   }
+  paletteJob = job;
+  const { primary, accessibility } = paletteFor(job);
+  const mainRow = document.querySelector<HTMLElement>("#palette-main")!;
+  const extra = document.querySelector<HTMLElement>("#palette-extra")!;
+  const toggle = document.querySelector<HTMLButtonElement>("#palette-ndis")!;
+  mainRow.replaceChildren(...primary.map(paletteButton));
+  extra.replaceChildren(...accessibility.map(paletteButton));
+  extra.hidden = true;
+  toggle.setAttribute("aria-expanded", "false");
+  const showExtra = accessibility.length > 0;
+  toggle.hidden = !showExtra;
+  if (!showExtra) extra.hidden = true;
+  markPalette();
+}
+
+function markPalette(): void {
+  for (const control of document.querySelectorAll<HTMLButtonElement>("#palette [data-key]")) {
+    control.setAttribute("aria-pressed", String(palettePressed(control.dataset.key ?? "")));
+  }
+}
+
+function palettePressed(key: string): boolean {
+  const item = [...paletteFor(editor.plan.jobType).primary, ...paletteFor(editor.plan.jobType).accessibility].find((entry) => entry.key === key);
+  if (!item) return false;
+  if (item.tool) return editor.tool === item.tool;
+  if (editor.tool !== "fixture" || item.kind !== editor.fixtureKind) return false;
+  if (item.diameter && item.diameter !== editor.turningDiameter) return false;
+  if (item.width != null && item.width !== editor.fixtureWidth) return false;
+  if ((item.screen === true) !== editor.fixtureScreen) return false;
+  return true;
+}
+
+function paletteButton(item: PaletteItem): HTMLButtonElement {
+  const control = button(item.label, () => editor.setPaletteItem(item));
+  control.dataset.key = item.key;
+  if (item.kind) control.dataset.fixture = item.kind;
+  return control;
 }
 
 function button(text: string, onClick: () => void, id?: string): HTMLButtonElement {

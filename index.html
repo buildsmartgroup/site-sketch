@@ -55,6 +55,7 @@
             <div class="brand-name">Buildsmart</div>
           </div>
           <h1 id="project-name">Sketch</h1>
+          <button id="job-type" type="button">NDIS</button>
           <div class="phase-toggle" role="group" aria-label="Drawing sheet">
             <button id="phase-existing" type="button" data-sheet="existing" aria-pressed="true">Existing</button>
             <button id="phase-proposed" type="button" data-sheet="proposed" aria-pressed="false">Proposed</button>
@@ -134,7 +135,11 @@
           </div>
         </div>
         <div id="inspector" hidden></div>
-        <div id="palette" hidden></div>
+        <div id="palette" hidden>
+          <div id="palette-main"></div>
+          <button id="palette-ndis" type="button" hidden aria-expanded="false">NDIS / accessibility items</button>
+          <div id="palette-extra" hidden></div>
+        </div>
 
         <footer id="statusbar">
           <span id="snap-readout">Snap 10 mm</span>
@@ -175,6 +180,18 @@
           </form>
         </div>
       </section>
+      <div id="job-type-layer" hidden>
+        <button id="job-type-backdrop" type="button" aria-label="Cancel"></button>
+        <div id="job-type-panel" role="dialog" aria-labelledby="job-type-title">
+          <h2 id="job-type-title">New plan</h2>
+          <p>Choose the fixture library. You can change this later without removing anything already drawn.</p>
+          <div class="job-type-actions">
+            <button id="choose-ndis" type="button">NDIS</button>
+            <button id="choose-private" type="button">Private</button>
+          </div>
+          <button id="job-type-cancel" type="button">Cancel</button>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -23,7 +23,11 @@ export function drawFixtureSymbol(
   }
   switch (fixture.kind) {
     case "toilet":
+    case "toilet-wh":
       drawToilet(ctx, fixture, view);
+      break;
+    case "toilet-cc":
+      drawToiletCc(ctx, fixture, view);
       break;
     case "basin":
       drawBasin(ctx, fixture, view);
@@ -36,6 +40,9 @@ export function drawFixtureSymbol(
       break;
     case "bath":
       drawBath(ctx, fixture, view, style);
+      break;
+    case "bath-free":
+      drawBathFree(ctx, fixture, view, style);
       break;
     case "grab":
       drawGrab(ctx, fixture, view);
@@ -66,6 +73,17 @@ export function drawFixtureSymbol(
       break;
     case "turning":
       drawTurning(ctx, fixture, view);
+      break;
+    case "towel":
+    case "towel-double":
+    case "towel-heat":
+      drawTowel(ctx, fixture, view);
+      break;
+    case "hook":
+      drawHook(ctx, fixture, view);
+      break;
+    case "roll":
+      drawRoll(ctx, fixture, view);
       break;
     default:
       break;
@@ -142,6 +160,30 @@ function drawShower(
     arrowHead(ctx, fixture, view, { x: ex, y: ey }, { x: sx, y: sy });
   }
   ctx.restore();
+  if (!fixture.screen) return;
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = colorFrom(ctx);
+  ctx.lineWidth = Math.max(1.4, view.pxPerMm * 5);
+  strokeLocal(ctx, fixture, view, [
+    { x: -w + 40, y: d - 24 },
+    { x: w - 40, y: d - 24 },
+  ], false);
+  if (fixture.hob) {
+    ctx.lineWidth = Math.max(2.4, view.pxPerMm * 12);
+    strokeLocal(ctx, fixture, view, [
+      { x: -w, y: -d },
+      { x: w, y: -d },
+      { x: w, y: d },
+      { x: -w, y: d },
+      { x: -w, y: -d },
+    ], false);
+  }
+  ctx.restore();
+}
+
+function colorFrom(ctx: CanvasRenderingContext2D): string {
+  return typeof ctx.strokeStyle === "string" ? ctx.strokeStyle : "#1a1a1a";
 }
 
 function drawBath(
@@ -162,6 +204,70 @@ function drawBath(
   strokeLocal(ctx, fixture, view, rect(-w, -d, w, d), true);
   strokeLocal(ctx, fixture, view, oval(0, 0, w * 0.86, d * 0.72), true);
   strokeLocal(ctx, fixture, view, oval(-w * 0.55, 0, 18, 18), true);
+}
+
+function drawBathFree(
+  ctx: CanvasRenderingContext2D,
+  fixture: Fixture,
+  view: View,
+  style: "existing" | "remove" | "new",
+): void {
+  const w = fixture.width / 2;
+  const d = fixture.depth / 2;
+  if (style === "new") {
+    ctx.save();
+    traceLocal(ctx, fixture, view, oval(0, 0, w, d), true);
+    ctx.fillStyle = NEW_FILL;
+    ctx.fill();
+    ctx.restore();
+  }
+  strokeLocal(ctx, fixture, view, oval(0, 0, w, d), true);
+  strokeLocal(ctx, fixture, view, oval(-w * 0.35, 0, 16, 16), true);
+}
+
+function drawToiletCc(ctx: CanvasRenderingContext2D, fixture: Fixture, view: View): void {
+  const w = fixture.width / 2;
+  const d = fixture.depth;
+  const tank = Math.min(200, d * 0.32);
+  strokeLocal(ctx, fixture, view, rect(-w, 0, w, tank), true);
+  strokeLocal(ctx, fixture, view, oval(0, tank + (d - tank) * 0.55, w * 0.7, (d - tank) * 0.4), true);
+}
+
+function drawTowel(ctx: CanvasRenderingContext2D, fixture: Fixture, view: View): void {
+  const half = fixture.width / 2;
+  if (fixture.kind === "towel-heat") {
+    strokeLocal(ctx, fixture, view, rect(-half, 6, half, fixture.depth), true);
+    const rails = 4;
+    for (let i = 1; i <= rails; i += 1) {
+      const y = 6 + ((fixture.depth - 12) * i) / (rails + 1);
+      strokeLocal(ctx, fixture, view, [
+        { x: -half + 16, y },
+        { x: half - 16, y },
+      ], false);
+    }
+    return;
+  }
+  const rows = fixture.kind === "towel-double" ? [0.35, 0.7] : [0.6];
+  for (const fraction of rows) {
+    const y = fixture.depth * fraction;
+    strokeLocal(ctx, fixture, view, roundedRect(-half, y - 8, half, y + 8, 8), true);
+  }
+  strokeLocal(ctx, fixture, view, rect(-half, 0, -half + 18, fixture.depth * 0.25), true);
+  strokeLocal(ctx, fixture, view, rect(half - 18, 0, half, fixture.depth * 0.25), true);
+}
+
+function drawHook(ctx: CanvasRenderingContext2D, fixture: Fixture, view: View): void {
+  strokeLocal(ctx, fixture, view, [
+    { x: 0, y: 0 },
+    { x: 0, y: fixture.depth * 0.7 },
+  ], false);
+  strokeLocal(ctx, fixture, view, oval(0, fixture.depth * 0.75, fixture.width / 2, fixture.depth * 0.25), true);
+}
+
+function drawRoll(ctx: CanvasRenderingContext2D, fixture: Fixture, view: View): void {
+  const w = fixture.width / 2;
+  strokeLocal(ctx, fixture, view, rect(-w, 0, w, fixture.depth * 0.35), true);
+  strokeLocal(ctx, fixture, view, oval(0, fixture.depth * 0.65, w * 0.55, fixture.depth * 0.28), true);
 }
 
 function drawGrab(ctx: CanvasRenderingContext2D, fixture: Fixture, view: View): void {

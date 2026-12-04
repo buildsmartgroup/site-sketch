@@ -1,5 +1,5 @@
 import { nextCalloutNumber } from "./annotations";
-import { makeFixture } from "./fixtures";
+import { CATALOG, makeFixture, type PaletteItem } from "./fixtures";
 import {
   clampScale,
   defaultView,
@@ -47,6 +47,7 @@ import {
   rotateFixture,
   selectionAnchor,
   setMeta,
+  setPlanJobType,
   setRoomInfo,
   setRoomInteriorSize,
   setWallLength,
@@ -66,6 +67,7 @@ import {
   type DimTarget,
   type FixtureKind,
   type OpeningKind,
+  type JobType,
   type Plan,
   type PlanMeta,
   type Point,
@@ -131,6 +133,10 @@ export class Editor {
   sheet: Sheet = "existing";
   fixtureKind: FixtureKind = "toilet";
   turningDiameter: 1540 | 2070 = 1540;
+  fixtureWidth: number | null = null;
+  fixtureDepth: number | null = null;
+  fixtureScreen = false;
+  fixtureHob = false;
   spacePan = false;
   canvas = { width: 1000, height: 700 };
   pending: Pending | null = null;
@@ -306,9 +312,38 @@ export class Editor {
     this.onView();
   }
 
+  setJobType(jobType: JobType): void {
+    this.commit(setPlanJobType(this.plan, jobType));
+  }
+
   setFixtureKind(kind: FixtureKind, diameter?: 1540 | 2070): void {
     this.fixtureKind = kind;
-    if (diameter) this.turningDiameter = diameter;
+    this.turningDiameter = diameter ?? this.turningDiameter;
+    this.fixtureWidth = null;
+    this.fixtureDepth = null;
+    this.fixtureScreen = false;
+    this.fixtureHob = false;
+    this.tool = "fixture";
+    this.cancelTransient(true);
+    this.onView();
+  }
+
+  setPaletteItem(item: PaletteItem): void {
+    if (item.tool) {
+      this.fixtureWidth = null;
+      this.fixtureDepth = null;
+      this.fixtureScreen = false;
+      this.fixtureHob = false;
+      this.setTool(item.tool);
+      return;
+    }
+    if (!item.kind) return;
+    this.fixtureKind = item.kind;
+    this.turningDiameter = item.diameter ?? 1540;
+    this.fixtureWidth = item.width ?? null;
+    this.fixtureDepth = item.depth ?? null;
+    this.fixtureScreen = item.screen === true;
+    this.fixtureHob = item.hob === true;
     this.tool = "fixture";
     this.cancelTransient(true);
     this.onView();
@@ -716,13 +751,7 @@ export class Editor {
       return;
     } else if (draft.kind === "fixture") {
       const id = uid("fx");
-      const seed = makeFixture(this.fixtureKind, {
-        id,
-        x: draft.at.x,
-        y: draft.at.y,
-        origin: this.drawnOrigin(),
-        diameter: this.fixtureKind === "turning" ? this.turningDiameter : 0,
-      });
+      const seed = this.seedFixture(id, draft.at);
       const tol = Math.max(40, this.view.pxPerMm > 0 ? 28 / this.view.pxPerMm : 40);
       const fixture = snapNewFixture(this.plan, seed, draft.at, this.snapMm(), tol, this.sheet);
       fixture.id = id;
@@ -799,19 +828,27 @@ export class Editor {
   }
 
   private withPreviewFixture(plan: Plan, at: Point): Plan {
-    const seed = makeFixture(this.fixtureKind, {
-      id: "preview-fixture",
-      x: at.x,
-      y: at.y,
-      origin: this.drawnOrigin(),
-      diameter: this.fixtureKind === "turning" ? this.turningDiameter : 0,
-    });
+    const seed = this.seedFixture("preview-fixture", at);
     const tol = Math.max(40, this.view.pxPerMm > 0 ? 28 / this.view.pxPerMm : 40);
     const fixture = snapNewFixture(plan, seed, at, this.snapMm(), tol, this.sheet);
     fixture.id = "preview-fixture";
     const next = clonePlan(plan);
     next.fixtures.push(fixture);
     return next;
+  }
+
+  private seedFixture(id: string, at: Point) {
+    return makeFixture(this.fixtureKind, {
+      id,
+      x: at.x,
+      y: at.y,
+      origin: this.drawnOrigin(),
+      diameter: this.fixtureKind === "turning" ? this.turningDiameter : 0,
+      ...(this.fixtureWidth != null ? { width: this.fixtureWidth } : {}),
+      ...(this.fixtureDepth != null ? { depth: this.fixtureDepth } : {}),
+      screen: this.fixtureScreen,
+      hob: this.fixtureHob,
+    });
   }
 
   private syncThicknessFromSelection(): void {
@@ -937,8 +974,7 @@ function openingName(kind: OpeningKind): string {
 }
 
 function fixtureLabel(kind: FixtureKind): string {
-  if (kind === "grab-l") return "L grab";
-  return kind.charAt(0).toUpperCase() + kind.slice(1);
+  return CATALOG[kind].label;
 }
 
 function uid(prefix: string): string {

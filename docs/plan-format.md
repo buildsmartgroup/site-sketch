@@ -19,6 +19,7 @@ The file is one sketch with two sheets:
 {
   "version": 2,
   "units": "mm",
+  "jobType": "ndis",
   "walls": [],
   "rooms": [],
   "openings": [],
@@ -38,7 +39,9 @@ The file is one sketch with two sheets:
 }
 ```
 
-Version 1 files (walls and rooms only) load as version 2. Missing `origin` becomes `"existing"`, missing `removal` becomes `"keep"`.
+Version 1 files (walls and rooms only) load as version 2. Missing `origin` becomes `"existing"`, missing `removal` becomes `"keep"`. Missing `jobType` becomes `"ndis"`. `"private"` selects the residential fixture library. Changing `jobType` does not remove fixtures already placed.
+
+`screen: true` on a shower draws a frameless screen. `hob: true` draws a hob; false is hobless. Older fixtures omit both and load as false.
 
 ## Walls
 
@@ -102,6 +105,8 @@ Common door widths are 720, 770, 820 and 920. The pocket length is what an eleva
   "height": 0,
   "diameter": 0,
   "clearance": false,
+  "screen": false,
+  "hob": false,
   "origin": "new",
   "removal": "keep",
   "wallId": "bottom",
@@ -114,11 +119,19 @@ Default size and the AFFL field:
 
 | `kind` | Width × depth | `affl` means | `height` |
 | --- | --- | --- | --- |
-| `toilet` | 360 × 700 | Seat | 0. `clearance: true` draws a dashed zone |
-| `basin` | 720 × 450 | Rim | 0 |
-| `vanity` | 900 × 460 | Rim | 0 |
-| `shower` | 1200 × 1200 | 0 (floor waste) | 0 |
-| `bath` | 1675 × 760 | 0 | 0 |
+| `toilet` | 360 × 700 | Seat. NDIS. `clearance: true` draws a dashed zone | 0 |
+| `toilet-cc` | 450 × 670 | Seat. Private close-coupled, no clearance zone | 0 |
+| `toilet-wh` | 360 × 540 | Seat. Private wall-hung | 0 |
+| `basin` | 720 × 450 | Rim. Wall-hung, both libraries | 0 |
+| `vanity` | 900 × 460 | Rim. Private widths 600, 750, 900, 1200 | 0 |
+| `shower` | 1200 × 1200 | Floor waste. Private default 900 × 900 with `screen`. `hob` toggles a hob | 0 |
+| `bath` | 1675 × 760 | 0. Private built-in sizes 1525 × 700 and 1675 × 750 | 0 |
+| `bath-free` | 1700 × 800 | 0. Private freestanding | 0 |
+| `towel` | 600 × 80 | Rail, about 900 AFFL | 0 |
+| `towel-double` | 600 × 120 | Rails | 0 |
+| `towel-heat` | 600 × 120 | Centre of a heated ladder | Ladder height |
+| `hook` | 50 × 60 | Hook, about 1600 AFFL | 0 |
+| `roll` | 150 × 80 | Holder, about 700 AFFL | 0 |
 | `grab` | 600 × 82 | Rail centreline. 32 mm tube, 50 mm off the wall, end flanges | 0 |
 | `grab-l` | 800 × 800 | Horizontal rail | Vertical leg length |
 | `curtain` | 1200 × 40 | Track | 0 |
