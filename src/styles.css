@@ -372,6 +372,53 @@ button:disabled { opacity: 0.35; }
   color: var(--navy);
   white-space: nowrap;
 }
+#palette { flex-direction: column; align-items: stretch; }
+#palette-main, #palette-extra { display: flex; gap: 6px; overflow-x: auto; }
+#palette-ndis { align-self: flex-start; min-height: 44px; }
+#job-type {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--navy);
+  font-weight: 750;
+}
+#job-type-layer { position: fixed; inset: 0; z-index: 40; }
+#job-type-backdrop { position: absolute; inset: 0; border: 0; background: rgba(28, 36, 48, 0.28); }
+#job-type-panel {
+  position: absolute;
+  top: max(24px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100% - 24px));
+  background: #fffdf8;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+#job-type-panel h2 { margin: 0 0 8px; }
+#job-type-panel p { margin: 0 0 14px; color: var(--muted); }
+.job-type-actions { display: flex; gap: 8px; }
+.job-type-actions button {
+  flex: 1;
+  min-height: 64px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--navy);
+  color: white;
+  font-size: 20px;
+  font-weight: 750;
+}
+#choose-private { background: #3e8ede; }
+#job-type-cancel {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: white;
+}
 #palette button[aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--navy); color: white; }
 .inspector-label { font-weight: 750; color: var(--navy); white-space: nowrap; padding-right: 4px; }
 #remove-toggle { color: var(--danger); border-color: #e3c4c0; }

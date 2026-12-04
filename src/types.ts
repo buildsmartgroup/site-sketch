@@ -66,12 +66,17 @@ export type Opening = {
   removal: Removal;
 };
 
+export type JobType = "ndis" | "private";
+
 export type FixtureKind =
   | "toilet"
+  | "toilet-cc"
+  | "toilet-wh"
   | "basin"
   | "vanity"
   | "shower"
   | "bath"
+  | "bath-free"
   | "grab"
   | "grab-l"
   | "curtain"
@@ -81,7 +86,12 @@ export type FixtureKind =
   | "switch"
   | "exhaust"
   | "light"
-  | "turning";
+  | "turning"
+  | "towel"
+  | "towel-double"
+  | "towel-heat"
+  | "hook"
+  | "roll";
 
 export type Fixture = {
   id: string;
@@ -102,8 +112,12 @@ export type Fixture = {
   height: number;
   /** Turning circle diameter. 0 unless kind is turning. */
   diameter: number;
-  /** Dashed clearance rectangle around a toilet. */
+  /** Dashed clearance rectangle around an accessible toilet. */
   clearance: boolean;
+  /** Residential shower: frameless screen on one side. */
+  screen: boolean;
+  /** Residential shower: raised hob. False is hobless. */
+  hob: boolean;
   origin: Origin;
   removal: Removal;
   wallId: string | null;
@@ -152,6 +166,8 @@ export type PlanMeta = {
 export type Plan = {
   version: 2;
   units: "mm";
+  /** Missing values on old sketches load as `ndis`. */
+  jobType: JobType;
   walls: Wall[];
   rooms: Room[];
   openings: Opening[];
@@ -248,6 +264,7 @@ export function emptyPlan(): Plan {
   return {
     version: 2,
     units: "mm",
+    jobType: "ndis",
     walls: [],
     rooms: [],
     openings: [],

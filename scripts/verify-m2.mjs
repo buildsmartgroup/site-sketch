@@ -34,6 +34,7 @@ try {
   const page = await context.newPage();
   await page.goto(BASE, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "New sketch" }).click();
+  await page.locator("#choose-ndis").click();
   await page.waitForSelector("#screen-editor:not([hidden]) canvas");
   await page.screenshot({ path: `${shots}/01-empty.png` });
 

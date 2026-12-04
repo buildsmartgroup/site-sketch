@@ -21,6 +21,7 @@ import {
   type Room,
   type RoomMetrics,
   type Selection,
+  type JobType,
   type Sheet,
   type Side,
   type Wall,
@@ -171,7 +172,9 @@ export function sanitizePlan(input: unknown): Plan {
         affl: num(fixture.affl, CATALOG[kind].affl, 0, 8000),
         height: num(fixture.height, CATALOG[kind].height, 0, 8000),
         diameter: kind === "turning" ? num(fixture.diameter, fixture.width, 100, 8000) : 0,
-        clearance: fixture.clearance === true,
+        clearance: kind === "toilet" && fixture.clearance === true,
+        screen: fixture.screen === true,
+        hob: fixture.hob === true,
         origin: originOf(fixture.origin),
         removal: removalOf(fixture.removal),
         wallId,
@@ -192,9 +195,11 @@ export function sanitizePlan(input: unknown): Plan {
     notes: typeof metaRaw.notes === "string" ? metaRaw.notes.slice(0, 4000) : emptyMeta().notes,
   };
 
+  const jobType: JobType = record.jobType === "private" ? "private" : "ndis";
   return normalize({
     version: 2,
     units: "mm",
+    jobType,
     walls,
     rooms,
     openings,
@@ -544,10 +549,18 @@ export function moveOpeningTo(plan: Plan, id: string, offset: number, grid: numb
   return next;
 }
 
+/** Swap the library. Fixtures already on the plan stay where they are. */
+export function setPlanJobType(plan: Plan, jobType: JobType): Plan {
+  if (plan.jobType === jobType) return plan;
+  const next = clonePlan(plan);
+  next.jobType = jobType;
+  return next;
+}
+
 export function updateFixture(
   plan: Plan,
   id: string,
-  patch: Partial<Pick<Fixture, "width" | "depth" | "affl" | "height" | "clearance" | "diameter">>,
+  patch: Partial<Pick<Fixture, "width" | "depth" | "affl" | "height" | "clearance" | "diameter" | "hob">>,
 ): Plan {
   const fixture = fixtureById(plan, id);
   if (!fixture) return plan;
@@ -557,7 +570,8 @@ export function updateFixture(
   if (patch.depth != null) target.depth = Math.min(8000, Math.max(10, Math.round(patch.depth)));
   if (patch.affl != null) target.affl = Math.min(8000, Math.max(0, Math.round(patch.affl)));
   if (patch.height != null) target.height = Math.min(8000, Math.max(0, Math.round(patch.height)));
-  if (patch.clearance != null) target.clearance = patch.clearance;
+  if (patch.clearance != null && target.kind === "toilet") target.clearance = patch.clearance;
+  if (patch.hob != null) target.hob = patch.hob;
   if (target.kind === "turning") {
     const requested = patch.diameter ?? target.diameter ?? target.width;
     const size = requested >= 1800 ? 2070 : 1540;

@@ -193,6 +193,7 @@ function drawTitle(
   cursor += 16;
   const meta = plan.meta;
   for (const [label, value] of [
+    ["JOB TYPE", plan.jobType === "private" ? "Private" : "NDIS"],
     ["PROJECT", meta.project],
     ["CLIENT", meta.client],
     ["ADDRESS", meta.address],
