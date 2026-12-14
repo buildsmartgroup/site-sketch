@@ -472,8 +472,8 @@ function renderInspector(): void {
   if (editor.selection.kind === "room") {
     const room = roomById(editor.plan, editor.selection.id);
     if (!room) return;
-    inspector.append(button("Name", () => {
-      openForm("Room", [
+    inspector.append(button("Room details", () => {
+      openForm("Room details", [
         { name: "name", label: "Room name", value: room.name },
         { name: "ceiling", label: "Ceiling height mm", value: String(room.ceiling) },
       ], (values) => {
