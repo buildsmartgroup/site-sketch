@@ -14,6 +14,7 @@ import {
   setWallLength,
   translateWalls,
   wallDrawPolygon,
+  wallStrokes,
 } from "../src/plan";
 import { emptyPlan, type Plan } from "../src/types";
 
@@ -104,6 +105,37 @@ describe("rooms", () => {
     expect(depths).toEqual([2000, 2000]);
     const top = labels.filter((label) => label.target.kind === "room-width").map((label) => label.y);
     expect(Math.max(...top) - Math.min(...top)).toBeGreaterThan(1500);
+  });
+
+  it("places room dimensions outside the outer face", () => {
+    const plan = roomPlan();
+    const view = defaultView(8000, 8000, 1);
+    const { labels } = layoutDimensions(plan, view);
+    const world = (label: { x: number; y: number }) => ({
+      x: view.originX + label.x / view.pxPerMm,
+      y: view.originY - label.y / view.pxPerMm,
+    });
+    const at = (key: string) => world(labels.find((label) => label.key === key)!);
+    expect(at("bottom:room-width").y).toBeLessThan(-110);
+    expect(at("top:room-width").y).toBeGreaterThan(2110);
+    expect(at("left:room-depth").x).toBeLessThan(-110);
+    expect(at("right:room-depth").x).toBeGreaterThan(3110);
+  });
+
+  it("mitres wall outlines at the outside corner", () => {
+    const plan = roomPlan();
+    const bottom = wallStrokes(plan, plan.walls.find((wall) => wall.id === "bottom")!)!;
+    const left = wallStrokes(plan, plan.walls.find((wall) => wall.id === "left")!)!;
+    const points = [...bottom.edges.flat(), ...left.edges.flat()];
+    expect(points.some((point) => Math.abs(point.x + 90) < 0.5 && Math.abs(point.y + 90) < 0.5)).toBe(true);
+    expect(points.some((point) => Math.abs(point.x) < 0.5 && Math.abs(point.y) < 0.5)).toBe(true);
+    expect(bottom.edges.some((edge) => edge[0].x === edge[1].x && edge[0].y === edge[1].y)).toBe(false);
+    for (const point of [...bottom.fill, ...left.fill]) {
+      expect(point.x).toBeGreaterThanOrEqual(-90.1);
+      expect(point.y).toBeGreaterThanOrEqual(-90.1);
+      expect(point.x).toBeLessThanOrEqual(3090.1);
+      expect(point.y).toBeLessThanOrEqual(2090.1);
+    }
   });
 });
 

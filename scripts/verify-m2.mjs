@@ -110,6 +110,7 @@ try {
   await pen(page, await worldToClient(page, showerAt), await worldToClient(page, showerAt));
   const grabAt = { x: box.x + box.width - 40, y: box.y + box.depth * 0.35 };
   await page.getByRole("button", { name: "Grab", exact: true }).click();
+  await page.locator(".size-card[aria-label='Grab']").click();
   await pen(page, await worldToClient(page, grabAt), await worldToClient(page, grabAt));
 
   await page.locator('[data-tool="callout"]').click();

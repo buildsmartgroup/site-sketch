@@ -297,16 +297,109 @@ export function wallLength(wall: Wall): number {
   return distance(wall.a, wall.b);
 }
 
+export type WallStroke = {
+  fill: Point[];
+  edges: [Point, Point][];
+};
+
+/** Both faces of a wall, mitred where two room walls meet, with end caps only on a free end. */
+export function wallStrokes(plan: Plan, wall: Wall): WallStroke | null {
+  const faces = rawFaces(wall);
+  if (!faces) return null;
+  const atA = wallsMeeting(plan, wall, wall.a);
+  const atB = wallsMeeting(plan, wall, wall.b);
+  const plusA = trimFace(plan, wall, faces.plus, "a", atA);
+  const plusB = trimFace(plan, wall, faces.plus, "b", atB);
+  const minusA = trimFace(plan, wall, faces.minus, "a", atA);
+  const minusB = trimFace(plan, wall, faces.minus, "b", atB);
+  const edges: [Point, Point][] = [
+    [plusA, plusB],
+    [minusA, minusB],
+  ];
+  if (atA.length === 0) edges.push([plusA, minusA]);
+  if (atB.length === 0) edges.push([plusB, minusB]);
+  return { fill: [plusA, plusB, minusB, minusA], edges };
+}
+
 /** Draw a joined end long enough to fill the corner. A free end stays at the centerline. */
 export function wallDrawPolygon(plan: Plan, wall: Wall): Point[] {
-  const joined = (point: Point) =>
-    plan.walls.some(
-      (other) => other.id !== wall.id && (distance(other.a, point) < 1 || distance(other.b, point) < 1),
-    );
+  const joined = (point: Point) => wallsMeeting(plan, wall, point).length > 0;
   return wallPolygon(wall, {
     start: joined(wall.a) ? wall.thickness / 2 : 0,
     end: joined(wall.b) ? wall.thickness / 2 : 0,
   });
+}
+
+type FaceLine = { a: Point; b: Point };
+
+function rawFaces(wall: Wall): { plus: FaceLine; minus: FaceLine } | null {
+  const dx = wall.b.x - wall.a.x;
+  const dy = wall.b.y - wall.a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6 || !(wall.thickness > 0)) return null;
+  const nx = (-dy / len) * (wall.thickness / 2);
+  const ny = (dx / len) * (wall.thickness / 2);
+  return {
+    plus: {
+      a: { x: wall.a.x + nx, y: wall.a.y + ny },
+      b: { x: wall.b.x + nx, y: wall.b.y + ny },
+    },
+    minus: {
+      a: { x: wall.a.x - nx, y: wall.a.y - ny },
+      b: { x: wall.b.x - nx, y: wall.b.y - ny },
+    },
+  };
+}
+
+function wallsMeeting(plan: Plan, wall: Wall, point: Point): Wall[] {
+  return plan.walls.filter(
+    (other) => other.id !== wall.id && (distance(other.a, point) < 1 || distance(other.b, point) < 1),
+  );
+}
+
+function trimFace(plan: Plan, wall: Wall, face: FaceLine, end: "a" | "b", others: Wall[]): Point {
+  const fallback = end === "a" ? face.a : face.b;
+  const center = centerOf(plan, wall);
+  const faceOut = center ? faceIsOuter(face, wall, center) : null;
+  let best: { point: Point; score: number } | null = null;
+  for (const other of others) {
+    const otherFaces = rawFaces(other);
+    if (!otherFaces) continue;
+    const otherCenter = centerOf(plan, other) ?? center;
+    for (const candidate of [otherFaces.plus, otherFaces.minus]) {
+      if (faceOut !== null && otherCenter && faceIsOuter(candidate, other, otherCenter) !== faceOut) continue;
+      const hit = intersectFace(face, candidate);
+      if (!hit) continue;
+      const target = end === "a" ? 0 : 1;
+      const delta = Math.abs(hit.t - target);
+      const length = Math.hypot(face.b.x - face.a.x, face.b.y - face.a.y);
+      if (delta * length > Math.max(wall.thickness, other.thickness) * 1.25) continue;
+      if (!best || delta < best.score) best = { point: hit.point, score: delta };
+    }
+  }
+  return best ? best.point : fallback;
+}
+
+function centerOf(plan: Plan, wall: Wall): Point | null {
+  const room = roomOfWall(plan, wall.id);
+  return room ? roomCenter(plan, room) : null;
+}
+
+function faceIsOuter(face: FaceLine, wall: Wall, center: Point): boolean {
+  const faceMid = { x: (face.a.x + face.b.x) / 2, y: (face.a.y + face.b.y) / 2 };
+  const wallMid = { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 };
+  return distance(faceMid, center) > distance(wallMid, center);
+}
+
+function intersectFace(first: FaceLine, second: FaceLine): { point: Point; t: number } | null {
+  const rx = first.b.x - first.a.x;
+  const ry = first.b.y - first.a.y;
+  const sx = second.b.x - second.a.x;
+  const sy = second.b.y - second.a.y;
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) < 1e-8) return null;
+  const t = ((second.a.x - first.a.x) * sy - (second.a.y - first.a.y) * sx) / denom;
+  return { point: { x: first.a.x + rx * t, y: first.a.y + ry * t }, t };
 }
 
 export function endpointsOf(plan: Plan): Point[] {

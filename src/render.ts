@@ -13,7 +13,7 @@ import {
   windowPanes,
 } from "./openings";
 import { drawStyle, isVisible } from "./phase";
-import { roomMetrics, wallById, wallDrawPolygon } from "./plan";
+import { roomMetrics, wallById, wallStrokes } from "./plan";
 import { drawFixtureSymbol } from "./symbols";
 import type { Opening, Plan, Point, Sheet, View, Wall } from "./types";
 
@@ -24,7 +24,6 @@ const AXIS = "rgba(30, 53, 84, 0.45)";
 const INK = "#1a1a1a";
 const REMOVE = "#C0192B";
 const NEW_STROKE = "#3E8EDE";
-const NEW_FILL = "#e7f3fc";
 const INTERIOR = "rgba(255, 253, 248, 0.72)";
 const SELECT = "#3e7a45";
 const DIM = "#1a1a1a";
@@ -152,60 +151,39 @@ function drawWalls(
   sheet: Sheet,
   highlighted: ReadonlySet<string>,
 ): void {
+  const drawn: { wall: Wall; style: NonNullable<ReturnType<typeof drawStyle>> }[] = [];
   for (const wall of plan.walls) {
     const style = drawStyle(wall, sheet);
     if (!style) continue;
-    const polygon = wallDrawPolygon(plan, wall);
-    if (polygon.length < 3) continue;
-    trace(ctx, polygon, view, true);
-    ctx.fillStyle = style === "remove" ? REMOVE : style === "new" ? NEW_FILL : INK;
+    const stroke = wallStrokes(plan, wall);
+    if (!stroke || stroke.fill.length < 3) continue;
+    drawn.push({ wall, style });
+    trace(ctx, stroke.fill, view, true);
+    ctx.fillStyle = style === "remove" ? "#f8e6e4" : style === "new" ? "#e7f3fc" : "#fffcf8";
     ctx.fill();
-    if (style === "new") hatch(ctx, polygon, view);
-    if (style === "new") {
-      trace(ctx, polygon, view, true);
-      ctx.strokeStyle = NEW_STROKE;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
   }
-  ctx.strokeStyle = SELECT;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = "round";
-  for (const wall of plan.walls) {
-    if (!highlighted.has(wall.id) || !isVisible(wall, sheet)) continue;
-    const polygon = wallDrawPolygon(plan, wall);
-    if (polygon.length < 3) continue;
-    trace(ctx, polygon, view, true);
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "butt";
+  ctx.setLineDash([]);
+  for (const item of drawn) {
+    const stroke = wallStrokes(plan, item.wall);
+    if (!stroke) continue;
+    ctx.beginPath();
+    for (const [a, b] of stroke.edges) line(ctx, worldToScreen(a, view), worldToScreen(b, view));
+    ctx.strokeStyle = item.style === "remove" ? REMOVE : item.style === "new" ? NEW_STROKE : INK;
+    ctx.lineWidth = 1.75;
     ctx.stroke();
   }
-}
-
-function hatch(ctx: CanvasRenderingContext2D, polygon: Point[], view: View): void {
-  const screen = polygon.map((point) => worldToScreen(point, view));
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const point of screen) {
-    minX = Math.min(minX, point.x);
-    minY = Math.min(minY, point.y);
-    maxX = Math.max(maxX, point.x);
-    maxY = Math.max(maxY, point.y);
+  ctx.strokeStyle = SELECT;
+  ctx.lineWidth = 2.4;
+  for (const wall of plan.walls) {
+    if (!highlighted.has(wall.id) || !isVisible(wall, sheet)) continue;
+    const stroke = wallStrokes(plan, wall);
+    if (!stroke) continue;
+    ctx.beginPath();
+    for (const [a, b] of stroke.edges) line(ctx, worldToScreen(a, view), worldToScreen(b, view));
+    ctx.stroke();
   }
-  ctx.save();
-  trace(ctx, polygon, view, true);
-  ctx.clip();
-  ctx.beginPath();
-  ctx.strokeStyle = NEW_STROKE;
-  ctx.lineWidth = 1;
-  const gap = 7;
-  const rise = maxY - minY;
-  for (let x = minX - rise; x < maxX + rise; x += gap) {
-    ctx.moveTo(x, minY);
-    ctx.lineTo(x + rise, maxY);
-  }
-  ctx.stroke();
-  ctx.restore();
 }
 
 function punchOpenings(ctx: CanvasRenderingContext2D, plan: Plan, view: View, sheet: Sheet, paper: string): void {

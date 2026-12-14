@@ -100,27 +100,45 @@ function drawLegend(ctx: CanvasRenderingContext2D, x: number, y: number, width: 
   ctx.textBaseline = "middle";
   ctx.fillText("LEGEND", x + 8, y + 16);
   const rows: { draw: (sx: number, sy: number) => void; label: string }[] = [
-    { label: "EXISTING", draw: (sx, sy) => { ctx.fillStyle = INK; ctx.fillRect(sx, sy, 18, 8); } },
-    { label: "REMOVE", draw: (sx, sy) => { ctx.fillStyle = "#C0192B"; ctx.fillRect(sx, sy, 18, 8); } },
+    {
+      label: "EXISTING",
+      draw: (sx, sy) => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 1);
+        ctx.lineTo(sx + 18, sy + 1);
+        ctx.moveTo(sx, sy + 7);
+        ctx.lineTo(sx + 18, sy + 7);
+        ctx.stroke();
+      },
+    },
+    {
+      label: "REMOVE",
+      draw: (sx, sy) => {
+        ctx.strokeStyle = "#C0192B";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 1);
+        ctx.lineTo(sx + 18, sy + 1);
+        ctx.moveTo(sx, sy + 7);
+        ctx.lineTo(sx + 18, sy + 7);
+        ctx.stroke();
+      },
+    },
     {
       label: "NEW WORK",
       draw: (sx, sy) => {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(sx, sy, 18, 8);
-        ctx.clip();
         ctx.fillStyle = "#e7f3fc";
-        ctx.fillRect(sx, sy, 18, 8);
+        ctx.fillRect(sx, sy + 1, 18, 6);
         ctx.strokeStyle = "#3E8EDE";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(sx - 2, sy + 8);
-        ctx.lineTo(sx + 8, sy - 2);
-        ctx.moveTo(sx + 6, sy + 10);
-        ctx.lineTo(sx + 20, sy - 2);
+        ctx.moveTo(sx, sy + 1);
+        ctx.lineTo(sx + 18, sy + 1);
+        ctx.moveTo(sx, sy + 7);
+        ctx.lineTo(sx + 18, sy + 7);
         ctx.stroke();
-        ctx.restore();
-        ctx.strokeStyle = "#3E8EDE";
-        ctx.strokeRect(sx + 0.5, sy + 0.5, 17, 7);
       },
     },
     {

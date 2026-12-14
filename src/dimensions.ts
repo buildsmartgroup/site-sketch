@@ -122,11 +122,11 @@ function laySegment(segment: Segment, view: View): { label: Point; rotation: num
     }
   }
 
-  // Room labels are measured on the inner face, so they have to clear the
-  // whole thickness. A free wall is measured on its centreline.
+  // Room sizes are measured on the inner face. The line and its label sit
+  // past the outer face, away from the room. A free wall uses its centreline.
   const outerPx = segment.wall.thickness * view.pxPerMm * (segment.awayFrom ? 1 : 0.5);
-  const dimOffset = outerPx + 18;
-  const extStart = outerPx + 6;
+  const dimOffset = outerPx + 46;
+  const extStart = outerPx + 4;
   const extEnd = dimOffset + 10;
   const dimA = add(sa, nx, ny, dimOffset);
   const dimB = add(sb, nx, ny, dimOffset);
