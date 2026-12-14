@@ -20,6 +20,10 @@
   </head>
   <body>
     <div id="app">
+      <div id="drive-banner" class="drive-banner" hidden role="status">
+        <span>Google Drive needs a fresh sign-in.</span>
+        <button id="drive-reconnect" type="button">Reconnect Drive</button>
+      </div>
       <section id="screen-list" class="screen">
         <header class="list-header">
           <div class="brand">
@@ -37,6 +41,17 @@
         </header>
         <div class="list-body">
           <button id="new-sketch" type="button">New sketch</button>
+          <section id="drive-panel" class="drive-panel" hidden aria-labelledby="drive-heading">
+            <div class="drive-copy">
+              <h2 id="drive-heading">Google Drive</h2>
+              <p id="drive-summary">Not connected. Sketches stay on this iPad until you connect.</p>
+            </div>
+            <div class="drive-actions">
+              <button id="drive-connect" type="button">Connect Google Drive</button>
+              <button id="drive-backup" type="button" hidden>Back up now</button>
+              <button id="drive-disconnect" type="button" hidden>Disconnect</button>
+            </div>
+          </section>
           <p id="storage-error" class="storage-error" hidden></p>
           <ul id="project-list"></ul>
           <p id="empty-state" class="empty-state" hidden>No sketches yet.</p>
@@ -161,6 +176,7 @@
           <span id="scale-readout"><i id="scale-bar"></i><span id="scale-label">100 mm</span></span>
           <span id="phase-hint" class="hint">Existing · pencil draws</span>
           <span id="save-state">Saved</span>
+          <span id="drive-status" hidden></span>
           <span id="app-version" class="app-version"></span>
           <span class="units">Units mm</span>
         </footer>

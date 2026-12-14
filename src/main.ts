@@ -5,6 +5,7 @@ import { niceScaleMm, parseMm, worldToScreen } from "./geometry";
 import { screenLabels } from "./labels";
 import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
 import { planToPdfBlob } from "./pdf";
+import { createDriveBackup } from "./drive-backup";
 import { fixtureById, openingById, removalState, roomById, roomMetrics, sanitizePlan } from "./plan";
 import { startUpdateChecks } from "./pwa";
 import { paint } from "./render";
@@ -156,9 +157,34 @@ window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("resize", measureAndRender);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") void flushSave();
+  if (document.visibilityState === "hidden") void flushSave().then(() => drive.flushNow());
 });
 new ResizeObserver(() => measureAndRender()).observe(stage);
+
+const drive = createDriveBackup({
+  beforeSync: () => flushSave(),
+  renderPdf: async (project) => {
+    const blob = await planToPdfBlob(project.plan);
+    return new Uint8Array(await blob.arrayBuffer());
+  },
+  onImported(project) {
+    const index = projects.findIndex((item) => item.id === project.id);
+    if (index >= 0) projects[index] = project;
+    else projects.unshift(project);
+    projects.sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!screenList.hidden && !current) renderList();
+    if (current?.id === project.id && project.updatedAt !== current.updatedAt) void openProject(project);
+  },
+  onDeleted(id) {
+    projects = projects.filter((item) => item.id !== id);
+    if (current?.id === id) {
+      current = null;
+      screenEditor.hidden = true;
+      screenList.hidden = false;
+    }
+    if (!screenList.hidden) renderList();
+  },
+});
 
 void boot();
 startUpdateChecks();
@@ -175,6 +201,7 @@ async function boot(): Promise<void> {
     storageError.hidden = false;
     storageError.textContent = error instanceof Error ? error.message : "Sketches could not be opened on this device.";
   }
+  await drive.syncOnOpen();
   const lastId = localStorage.getItem(LAST_KEY);
   const last = projects.find((project) => project.id === lastId);
   if (last) await openProject(last);
@@ -221,6 +248,7 @@ async function createSketch(jobType: JobType): Promise<void> {
     storageError.textContent = error instanceof Error ? error.message : "The sketch could not be saved on this device.";
     return;
   }
+  drive.noteSaved(project);
   await openProject(project);
 }
 
@@ -360,6 +388,7 @@ async function renameProject(project: Project, name: string): Promise<void> {
   }
   renamingId = null;
   await putProject(structuredClone(project));
+  drive.noteSaved(project);
   renderList();
 }
 
@@ -367,6 +396,7 @@ async function removeProject(id: string): Promise<void> {
   await deleteProject(id);
   projects = projects.filter((project) => project.id !== id);
   if (current?.id === id) current = null;
+  drive.noteDeleted(id);
   confirmingId = null;
   renderList();
 }
@@ -1050,8 +1080,10 @@ function commitForm(): void {
 async function exportPdf(): Promise<void> {
   if (!current) return;
   try {
+    await flushSave();
     const blob = await planToPdfBlob(editor.plan);
     await saveFile(blob, `${fileStem(current.name)}.pdf`);
+    if (current) drive.notePdf(current, blob);
   } catch (error) {
     saveState.textContent = error instanceof Error ? error.message : "PDF failed";
   }
@@ -1189,6 +1221,7 @@ async function writeCurrent(): Promise<void> {
     listed.name = copy.name;
   }
   saveState.textContent = "Saved";
+  drive.noteSaved(copy);
 }
 
 function sanitizeView(view: View | undefined): View | null {
