@@ -54,7 +54,7 @@ try {
   let box = metrics(plan);
   await page.locator('[data-tool="select"]').click();
   await pen(page, await worldToClient(page, { x: box.x + box.width / 2, y: box.y + box.depth / 2 }), await worldToClient(page, { x: box.x + box.width / 2, y: box.y + box.depth / 2 }));
-  await page.getByRole("button", { name: "Name" }).click();
+  await page.getByRole("button", { name: "Room details" }).click();
   await page.locator('#form-fields input[name="name"]').fill("Bathroom");
   await page.locator('#form-fields input[name="ceiling"]').fill("2400");
   await page.locator("#form-ok").click();
