@@ -13,6 +13,25 @@ function stroke(editor: Editor, input: PointerInput, x2: number, y2: number): vo
 }
 
 describe("editor input", () => {
+  it("resizes the selected room with a finger and undoes the drag in one step", () => {
+    const editor = new Editor({ width: 1000, height: 800, pxPerMm: 1 });
+    editor.setTool("room");
+    stroke(editor, pointer({ pointerId: 1, pointerType: "pen", x: 500, y: 400 }), 1300, -100);
+    editor.setTool("select");
+    editor.pointerDown(pointer({ pointerId: 3, pointerType: "mouse", x: 900, y: 150 }));
+    editor.pointerUp(pointer({ pointerId: 3, pointerType: "mouse", x: 900, y: 150 }));
+    expect(editor.selection.kind).toBe("room");
+    const originX = editor.view.originX;
+    editor.pointerDown(pointer({ pointerId: 4, pointerType: "touch", x: 1300, y: 400 }));
+    editor.pointerMove(pointer({ pointerId: 4, pointerType: "touch", x: 1100, y: 500 }));
+    expect(editor.hudText()).toContain("600");
+    editor.pointerUp(pointer({ pointerId: 4, pointerType: "touch", x: 1100, y: 500 }));
+    expect(roomMetrics(editor.plan, editor.plan.rooms[0])).toMatchObject({ width: 600, depth: 600 });
+    expect(editor.view.originX).toBeCloseTo(originX);
+    editor.undo();
+    expect(roomMetrics(editor.plan, editor.plan.rooms[0])).toMatchObject({ width: 800, depth: 500 });
+  });
+
   it("lets a pencil draw a room in millimetres and a finger only pan", () => {
     const editor = new Editor({ width: 1000, height: 800, pxPerMm: 1 });
     expect(editor.snapMm()).toBe(10);

@@ -1,11 +1,11 @@
 import { deleteProject, listProjects, putProject } from "./db";
 import { Editor, type Pending, type PointerInput } from "./editor";
 import { CATALOG, fixtureLibrary, libraryItems, variantDetail, type LibraryCategory, type PaletteItem } from "./fixtures";
-import { niceScaleMm, parseMm } from "./geometry";
+import { niceScaleMm, parseMm, worldToScreen } from "./geometry";
 import { screenLabels } from "./labels";
 import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
 import { planToPdfBlob } from "./pdf";
-import { fixtureById, openingById, removalState, roomById, sanitizePlan } from "./plan";
+import { fixtureById, openingById, removalState, roomById, roomMetrics, sanitizePlan } from "./plan";
 import { startUpdateChecks } from "./pwa";
 import { paint } from "./render";
 import { fileStem, saveFile } from "./share";
@@ -406,6 +406,7 @@ function render(): void {
     selectedId,
   });
   renderLabels(plan);
+  renderResizeHandles();
   renderInspector();
   renderChrome();
 }
@@ -454,6 +455,19 @@ function renderLabels(plan: ReturnType<Editor["displayPlan"]>): void {
         }
       });
     }
+    overlay.append(node);
+  }
+}
+
+function renderResizeHandles(): void {
+  for (const handle of editor.resizeHandles()) {
+    const screen = worldToScreen(handle, editor.view);
+    const node = document.createElement("div");
+    node.className = `room-handle${handle.handle.length === 1 ? " edge" : ""}`;
+    node.style.left = `${screen.x}px`;
+    node.style.top = `${screen.y}px`;
+    node.dataset.handle = handle.handle;
+    if (handle.handle === "e" || handle.handle === "w") node.style.setProperty("--handle-rot", "90deg");
     overlay.append(node);
   }
 }
@@ -586,7 +600,10 @@ function inspectorSignature(): string {
   const selection = editor.selection;
   if (selection.kind === "opening") return JSON.stringify(openingById(editor.plan, selection.id));
   if (selection.kind === "fixture") return JSON.stringify(fixtureById(editor.plan, selection.id));
-  if (selection.kind === "room") return JSON.stringify(roomById(editor.plan, selection.id));
+  if (selection.kind === "room") {
+    const room = roomById(editor.plan, selection.id);
+    return JSON.stringify({ room, metrics: room && roomMetrics(editor.plan, room) });
+  }
   if (selection.kind === "wall") {
     const wall = editor.plan.walls.find((item) => item.id === selection.id);
     return JSON.stringify(wall);

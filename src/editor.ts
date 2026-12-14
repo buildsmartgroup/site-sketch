@@ -13,9 +13,11 @@ import {
   snapToEndpointOrGrid,
   snapWallEnd,
   snappedDelta,
+  worldToScreen,
   zoomView,
 } from "./geometry";
 import { History } from "./history";
+import { hitRoomHandle, resizeRoom, roomHandlePoints, type RoomHandle } from "./room-resize";
 import { defaultOpeningSize, interiorSide, snapOpening, wallUnderPoint } from "./openings";
 import { isVisible } from "./phase";
 import {
@@ -100,6 +102,14 @@ type Draft =
   | { kind: "callout"; pointerId: number; pointerType: string; anchor: Point; label: Point }
   | { kind: "text"; pointerId: number; pointerType: string; at: Point };
 
+type ResizeSession = {
+  pointerId: number;
+  roomId: string;
+  handle: RoomHandle;
+  origin: Plan;
+  moved: boolean;
+};
+
 type MoveSession = {
   pointerId: number;
   startWorld: Point;
@@ -145,6 +155,7 @@ export class Editor {
   private pointers = new Map<number, PointerInput>();
   private draft: Draft | null = null;
   private moving: MoveSession | null = null;
+  private resizing: ResizeSession | null = null;
   private gesture: Gesture | null = null;
   private onCommit: (plan: Plan) => void;
   private onView: () => void;
@@ -230,7 +241,16 @@ export class Editor {
   }
 
   hasDraft(): boolean {
-    return this.draft !== null && this.draft.kind !== "text";
+    return (this.draft !== null && this.draft.kind !== "text") || this.resizing !== null;
+  }
+
+  /** Interior corners and edge midpoints of the selected room, in world millimetres. */
+  resizeHandles(): { handle: RoomHandle; x: number; y: number }[] {
+    if (this.tool !== "select" || this.selection.kind !== "room" || !this.selectionVisible()) return [];
+    const room = roomById(this.plan, this.selection.id);
+    const metrics = room && roomMetrics(this.plan, room);
+    if (!metrics) return [];
+    return roomHandlePoints(metrics);
   }
 
   displayPlan(): Plan {
@@ -511,6 +531,20 @@ export class Editor {
 
   pointerDown(input: PointerInput): void {
     this.pointers.set(input.pointerId, input);
+    if (this.tool === "select" && !this.draft && (input.pointerType !== "mouse" || input.button === 0)) {
+      const handle = this.resizeHandleAt(input.x, input.y);
+      if (handle && this.selection.kind === "room") {
+        this.resizing = {
+          pointerId: input.pointerId,
+          roomId: this.selection.id,
+          handle,
+          origin: clonePlan(this.plan),
+          moved: false,
+        };
+        this.gesture = null;
+        return;
+      }
+    }
     if (input.pointerType === "touch") {
       if (this.penIsActive() || this.draft?.pointerType === "pen") return;
       const touches = this.touches();
@@ -573,6 +607,11 @@ export class Editor {
   pointerMove(input: PointerInput): void {
     if (!this.pointers.has(input.pointerId)) return;
     this.pointers.set(input.pointerId, input);
+    if (this.resizing?.pointerId === input.pointerId) {
+      this.updateResize(input);
+      this.onView();
+      return;
+    }
     if (input.pointerType === "touch") {
       if (this.penIsActive() || this.draft?.pointerType === "pen") return;
       const touches = this.touches();
@@ -611,6 +650,13 @@ export class Editor {
 
   pointerUp(input: PointerInput): void {
     this.pointers.delete(input.pointerId);
+    if (this.resizing?.pointerId === input.pointerId) {
+      const session = this.resizing;
+      this.resizing = null;
+      if (session.moved) this.commit(this.plan);
+      else this.onView();
+      return;
+    }
     if (input.pointerType === "touch") {
       if (this.penIsActive() || this.draft?.pointerType === "pen") return;
       this.resettleTouches();
@@ -666,6 +712,23 @@ export class Editor {
     } else if (draft.kind === "callout") {
       draft.label = snapPoint(world, this.snapMm());
     }
+  }
+
+  private resizeHandleAt(x: number, y: number): RoomHandle | null {
+    if (this.tool !== "select" || this.selection.kind !== "room") return null;
+    const room = roomById(this.plan, this.selection.id);
+    const metrics = room && roomMetrics(this.plan, room);
+    if (!metrics) return null;
+    return hitRoomHandle(metrics, { x, y }, (point) => worldToScreen(point, this.view));
+  }
+
+  private updateResize(input: PointerInput): void {
+    const session = this.resizing;
+    if (!session) return;
+    const world = screenToWorld({ x: input.x, y: input.y }, this.view);
+    const next = resizeRoom(session.origin, session.roomId, session.handle, world, this.snapMm());
+    this.plan = next;
+    session.moved = next !== session.origin;
   }
 
   private updateMove(input: PointerInput): void {
@@ -895,6 +958,7 @@ export class Editor {
     this.history.commit(next);
     this.plan = this.history.current();
     this.moving = null;
+    this.resizing = null;
     this.draft = null;
     if (!this.selectionVisible()) this.selection = { kind: "none" };
     this.onCommit(this.plan);
@@ -904,6 +968,7 @@ export class Editor {
   private cancelTransient(notify: boolean): void {
     this.draft = null;
     this.moving = null;
+    this.resizing = null;
     this.gesture = null;
     this.plan = this.history.current();
     if (notify) this.onView();
