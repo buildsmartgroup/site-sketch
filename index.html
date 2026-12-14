@@ -41,6 +41,7 @@
           <ul id="project-list"></ul>
           <p id="empty-state" class="empty-state" hidden>No sketches yet.</p>
         </div>
+        <footer class="list-footer"><span id="list-version"></span></footer>
       </section>
 
       <section id="screen-editor" class="screen" hidden>
@@ -148,7 +149,7 @@
             <div id="fixture-recent"></div>
             <div class="fixture-scroll">
               <div id="palette-main"></div>
-              <button id="palette-ndis" type="button" hidden aria-expanded="false">NDIS / accessibility items</button>
+              <button id="palette-ndis" class="fixture-disclosure" type="button" hidden aria-expanded="false" aria-controls="palette-extra">NDIS / accessibility items</button>
               <div id="palette-extra" hidden></div>
             </div>
           </div>
@@ -160,6 +161,7 @@
           <span id="scale-readout"><i id="scale-bar"></i><span id="scale-label">100 mm</span></span>
           <span id="phase-hint" class="hint">Existing · pencil draws</span>
           <span id="save-state">Saved</span>
+          <span id="app-version" class="app-version"></span>
           <span class="units">Units mm</span>
         </footer>
         <p id="plan-summary" class="sr-only" aria-live="polite"></p>
