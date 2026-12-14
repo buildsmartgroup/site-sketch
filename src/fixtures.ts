@@ -75,7 +75,7 @@ export type PaletteItem = {
   label: string;
   audience: Audience;
   kind?: FixtureKind;
-  tool?: "door" | "cavity";
+  tool?: "door" | "cavity" | "window";
   width?: number;
   depth?: number;
   diameter?: 1540 | 2070;
@@ -135,6 +135,115 @@ export function paletteFor(jobType: JobType): { primary: PaletteItem[]; accessib
     primary: PRIVATE_PALETTE,
     accessibility: NDIS_PALETTE.filter((item) => item.audience === "ndis"),
   };
+}
+
+const DOOR_TOOL: PaletteItem = { key: "door-tool", label: "Hinged door", audience: "both", tool: "door" };
+const CAVITY_TOOL: PaletteItem = { key: "cavity-tool", label: "Cavity slider", audience: "both", tool: "cavity" };
+const WINDOW_TOOL: PaletteItem = { key: "window-tool", label: "Window", audience: "both", tool: "window" };
+
+export type LibraryCategory = {
+  id: string;
+  label: string;
+  items: PaletteItem[];
+};
+
+export type LibraryGroup = {
+  heading: string;
+  categories: LibraryCategory[];
+};
+
+const LIBRARY_GROUPS: { heading: string; categories: { id: string; label: string; keys: string[] }[] }[] = [
+  {
+    heading: "Sanitary",
+    categories: [
+      { id: "toilet", label: "Toilet", keys: ["toilet-cc", "toilet-wh", "toilet"] },
+      { id: "basin", label: "Basin", keys: ["basin", "basin-private"] },
+      { id: "vanity", label: "Vanity", keys: ["vanity-600", "vanity-750", "vanity-900", "vanity-1200", "vanity"] },
+      { id: "shower", label: "Shower", keys: ["shower-res", "shower"] },
+      { id: "bath", label: "Bath", keys: ["bath-1525", "bath-1675", "bath-free", "bath"] },
+    ],
+  },
+  {
+    heading: "Doors & windows",
+    categories: [
+      { id: "door", label: "Door", keys: ["door-820", "door-tool"] },
+      { id: "slider", label: "Cavity slider", keys: ["csd", "cavity-tool"] },
+      { id: "window", label: "Window", keys: ["window-tool"] },
+    ],
+  },
+  {
+    heading: "Rails & accessibility",
+    categories: [
+      { id: "grab", label: "Grab", keys: ["grab", "grab-l"] },
+      { id: "towel", label: "Towel rail", keys: ["towel", "towel-double", "towel-heat"] },
+      { id: "hook", label: "Robe hook", keys: ["hook"] },
+      { id: "roll", label: "Roll holder", keys: ["roll"] },
+      { id: "curtain", label: "Curtain", keys: ["curtain"] },
+      { id: "turning", label: "Turning circle", keys: ["turn-1540", "turn-2070"] },
+    ],
+  },
+  {
+    heading: "Cabinetry & storage",
+    categories: [
+      { id: "mirror", label: "Mirror", keys: ["mirror-private", "mirror"] },
+      { id: "niche", label: "Niche", keys: ["niche-private", "niche"] },
+    ],
+  },
+  {
+    heading: "Electrical, vent & heating",
+    categories: [
+      { id: "gpo", label: "GPO", keys: ["gpo-private", "gpo"] },
+      { id: "switch", label: "Switch", keys: ["switch-private", "switch"] },
+      { id: "exhaust", label: "Exhaust", keys: ["exhaust-private", "exhaust"] },
+      { id: "light", label: "Light", keys: ["light"] },
+    ],
+  },
+];
+
+function libraryPool(jobType: JobType): { primary: PaletteItem[]; accessibility: PaletteItem[] } {
+  const palette = paletteFor(jobType);
+  const tools = jobType === "private" ? [WINDOW_TOOL] : [DOOR_TOOL, CAVITY_TOOL, WINDOW_TOOL];
+  return { primary: [...palette.primary, ...tools], accessibility: palette.accessibility };
+}
+
+function groupItems(items: readonly PaletteItem[]): LibraryGroup[] {
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const groups: LibraryGroup[] = [];
+  for (const group of LIBRARY_GROUPS) {
+    const categories: LibraryCategory[] = [];
+    for (const category of group.categories) {
+      const matched = category.keys.map((key) => byKey.get(key)).filter((item): item is PaletteItem => !!item);
+      if (matched.length > 0) categories.push({ id: category.id, label: category.label, items: matched });
+    }
+    if (categories.length > 0) groups.push({ heading: group.heading, categories });
+  }
+  return groups;
+}
+
+/** Categories for the fixture sheet. NDIS-only items on a private plan stay in `accessibility`. */
+export function fixtureLibrary(jobType: JobType): { groups: LibraryGroup[]; accessibility: LibraryGroup[] } {
+  const pool = libraryPool(jobType);
+  return { groups: groupItems(pool.primary), accessibility: groupItems(pool.accessibility) };
+}
+
+export function libraryItems(jobType: JobType): PaletteItem[] {
+  const pool = libraryPool(jobType);
+  return [...pool.primary, ...pool.accessibility];
+}
+
+export function variantDetail(item: PaletteItem): string {
+  if (item.tool === "door") return "820 mm clear opening";
+  if (item.tool === "cavity") return "Cavity sliding door";
+  if (item.tool === "window") return "Place on a wall";
+  if (!item.kind) return "";
+  const spec = CATALOG[item.kind];
+  const width = item.width ?? (item.diameter ?? spec.width);
+  const depth = item.depth ?? (item.diameter ?? spec.depth);
+  const parts = [`${width} × ${depth} mm`];
+  if (spec.affl > 0) parts.push(`${spec.affl} AFFL`);
+  if (item.screen) parts.push("frameless screen");
+  if (spec.height > 0 && spec.heightLabel) parts.push(`${spec.height} mm high`);
+  return parts.join(" · ");
 }
 
 export function makeFixture(

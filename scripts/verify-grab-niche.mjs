@@ -57,6 +57,7 @@ try {
   const toilet = plan.fixtures.find((item) => item.kind === "toilet");
   assert(toilet, "toilet missing");
   await page.getByRole("button", { name: "Grab", exact: true }).click();
+  await page.locator(".size-card[aria-label='Grab']").click();
   const grabAt = { x: box.x + box.width - 30, y: toilet.y + 180 };
   const from = await worldToClient(page, grabAt);
   const moved = await worldToClient(page, { x: grabAt.x, y: grabAt.y + 220 });

@@ -68,15 +68,21 @@ try {
   let plan = await readPlan(page);
   let box = metrics(plan);
   await page.locator('[data-tool="fixture"]').click();
+  await page.locator("#palette-main").getByRole("button", { name: "Vanity", exact: true }).click();
   await page.locator("#palette-main").getByRole("button", { name: "Vanity 900", exact: true }).click();
   await pen(page, await worldToClient(page, { x: box.x + 700, y: box.y + 40 }));
+  await page.locator(".fixture-back").click();
   await page.locator("#palette-main").getByRole("button", { name: "Shower", exact: true }).click();
   await pen(page, await worldToClient(page, { x: box.x + box.width * 0.7, y: box.y + box.depth * 0.65 }));
   await page.getByRole("button", { name: "Hob", exact: true }).click();
+  await page.locator("#palette-main").getByRole("button", { name: "Bath", exact: true }).click();
   await page.locator("#palette-main").getByRole("button", { name: "Bath 1675", exact: true }).click();
   await pen(page, await worldToClient(page, { x: box.x + 900, y: box.y + box.depth * 0.45 }));
+  await page.locator(".fixture-back").click();
+  await page.locator("#palette-main").getByRole("button", { name: "Towel rail", exact: true }).click();
   await page.locator("#palette-main").getByRole("button", { name: "Towel rail", exact: true }).click();
   await pen(page, await worldToClient(page, { x: box.x + box.width - 30, y: box.y + 500 }));
+  await page.locator(".fixture-back").click();
   await page.locator("#palette-main").getByRole("button", { name: "Niche", exact: true }).click();
   await pen(page, await worldToClient(page, { x: box.x + 500, y: box.y + box.depth - 25 }));
 

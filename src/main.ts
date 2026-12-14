@@ -1,6 +1,6 @@
 import { deleteProject, listProjects, putProject } from "./db";
 import { Editor, type Pending, type PointerInput } from "./editor";
-import { CATALOG, paletteFor, type PaletteItem } from "./fixtures";
+import { CATALOG, fixtureLibrary, libraryItems, variantDetail, type LibraryCategory, type PaletteItem } from "./fixtures";
 import { niceScaleMm, parseMm } from "./geometry";
 import { screenLabels } from "./labels";
 import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
@@ -55,7 +55,6 @@ const formTitle = document.querySelector<HTMLElement>("#form-title")!;
 const formFields = document.querySelector<HTMLElement>("#form-fields")!;
 const formError = document.querySelector<HTMLElement>("#form-error")!;
 const inspector = document.querySelector<HTMLElement>("#inspector")!;
-const palette = document.querySelector<HTMLElement>("#palette")!;
 
 const LAST_KEY = "site-sketch:last";
 
@@ -100,11 +99,18 @@ document.querySelector<HTMLButtonElement>("#choose-ndis")!.addEventListener("cli
 document.querySelector<HTMLButtonElement>("#choose-private")!.addEventListener("click", () => chooseJobType("private"));
 document.querySelector<HTMLButtonElement>("#job-type-cancel")!.addEventListener("click", closeJobType);
 document.querySelector<HTMLButtonElement>("#job-type-backdrop")!.addEventListener("click", closeJobType);
+document.querySelector<HTMLButtonElement>("#fixture-close")!.addEventListener("click", () => editor.setTool("select"));
+document.querySelector<HTMLInputElement>("#fixture-search")!.addEventListener("input", (event) => {
+  fixtureQuery = (event.target as HTMLInputElement).value;
+  openCategory = null;
+  fixtureSignature = "";
+  syncFixtureSheet();
+});
 document.querySelector<HTMLButtonElement>("#palette-ndis")!.addEventListener("click", () => {
-  const extra = document.querySelector<HTMLElement>("#palette-extra")!;
-  const open = extra.hidden;
-  extra.hidden = !open;
-  document.querySelector<HTMLButtonElement>("#palette-ndis")!.setAttribute("aria-expanded", String(open));
+  ndisOpen = !ndisOpen;
+  openCategory = null;
+  fixtureSignature = "";
+  syncFixtureSheet();
 });
 document.querySelector<HTMLButtonElement>("#phase-existing")!.addEventListener("click", () => editor.setSheet("existing"));
 document.querySelector<HTMLButtonElement>("#phase-proposed")!.addEventListener("click", () => editor.setSheet("proposed"));
@@ -612,34 +618,229 @@ function renderChrome(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>(".thick")) {
     button.setAttribute("aria-checked", String(Number(button.dataset.thickness) === editor.thickness));
   }
-  palette.hidden = editor.tool !== "fixture";
-  syncPalette();
+  syncFixtureSheet();
   const jobTypeButton = document.querySelector<HTMLButtonElement>("#job-type")!;
   jobTypeButton.textContent = editor.plan.jobType === "private" ? "Private" : "NDIS";
   if (current) projectName.textContent = current.name;
 }
 
-let paletteJob = "";
+const RECENT_KEY = "site-sketch.recent-fixtures";
+let fixtureQuery = "";
+let openCategory: string | null = null;
+let ndisOpen = false;
+let fixtureSignature = "";
+let fixtureJob = "";
 
-function syncPalette(): void {
-  const job = editor.plan.jobType;
-  if (paletteJob === job && document.querySelector("#palette-main")!.childElementCount > 0) {
-    markPalette();
-    return;
+function syncFixtureSheet(): void {
+  const sheet = document.querySelector<HTMLElement>("#palette")!;
+  sheet.hidden = editor.tool !== "fixture";
+  if (sheet.hidden) return;
+  if (fixtureJob !== editor.plan.jobType) {
+    fixtureJob = editor.plan.jobType;
+    openCategory = null;
+    ndisOpen = false;
   }
-  paletteJob = job;
-  const { primary, accessibility } = paletteFor(job);
-  const mainRow = document.querySelector<HTMLElement>("#palette-main")!;
+  const signature = `${fixtureJob}|${fixtureQuery}|${openCategory ?? ""}|${ndisOpen}|${readRecent().join(",")}`;
+  if (signature !== fixtureSignature) {
+    fixtureSignature = signature;
+    paintFixtureSheet();
+  }
+  markPalette();
+}
+
+function paintFixtureSheet(): void {
+  const job = editor.plan.jobType;
+  const library = fixtureLibrary(job);
+  const query = fixtureQuery.trim().toLowerCase();
+  const main = document.querySelector<HTMLElement>("#palette-main")!;
   const extra = document.querySelector<HTMLElement>("#palette-extra")!;
   const toggle = document.querySelector<HTMLButtonElement>("#palette-ndis")!;
-  mainRow.replaceChildren(...primary.map(paletteButton));
-  extra.replaceChildren(...accessibility.map(paletteButton));
-  extra.hidden = true;
-  toggle.setAttribute("aria-expanded", "false");
-  const showExtra = accessibility.length > 0;
+  paintRecent(job);
+  if (query) {
+    main.replaceChildren(searchResults(job, query));
+    toggle.hidden = true;
+    extra.hidden = true;
+    return;
+  }
+  const drilled = openCategory?.startsWith("main:") ? openCategory.slice(5) : null;
+  if (drilled) {
+    const category = library.groups.flatMap((group) => group.categories).find((item) => item.id === drilled);
+    main.replaceChildren(category ? sizeView(category, () => { openCategory = null; fixtureSignature = ""; syncFixtureSheet(); }) : document.createElement("div"));
+    toggle.hidden = true;
+    extra.hidden = true;
+    return;
+  }
+  main.replaceChildren(...groupBlocks(library.groups, "main"));
+  const showExtra = library.accessibility.length > 0;
   toggle.hidden = !showExtra;
-  if (!showExtra) extra.hidden = true;
-  markPalette();
+  toggle.setAttribute("aria-expanded", String(ndisOpen && showExtra));
+  extra.hidden = !showExtra || !ndisOpen;
+  if (!showExtra || !ndisOpen) {
+    extra.replaceChildren();
+    return;
+  }
+  const extraDrilled = openCategory?.startsWith("extra:") ? openCategory.slice(6) : null;
+  if (extraDrilled) {
+    const category = library.accessibility.flatMap((group) => group.categories).find((item) => item.id === extraDrilled);
+    extra.replaceChildren(category ? sizeView(category, () => { openCategory = null; ndisOpen = true; fixtureSignature = ""; syncFixtureSheet(); }) : document.createElement("div"));
+    return;
+  }
+  extra.replaceChildren(...groupBlocks(library.accessibility, "extra"));
+}
+
+function paintRecent(job: JobType): void {
+  const host = document.querySelector<HTMLElement>("#fixture-recent")!;
+  const items = readRecent().map((key) => libraryItems(job).find((item) => item.key === key)).filter((item): item is PaletteItem => !!item);
+  host.replaceChildren();
+  if (items.length === 0) return;
+  const label = document.createElement("span");
+  label.className = "fixture-recent-label";
+  label.textContent = "Recently used";
+  const row = document.createElement("div");
+  row.className = "fixture-recent-row";
+  for (const item of items) row.append(recentChip(item));
+  host.append(label, row);
+}
+
+function groupBlocks(groups: { heading: string; categories: LibraryCategory[] }[], section: "main" | "extra"): HTMLElement[] {
+  const nodes: HTMLElement[] = [];
+  for (const group of groups) {
+    const heading = document.createElement("h3");
+    heading.className = "fixture-heading";
+    heading.textContent = group.heading;
+    const grid = document.createElement("div");
+    grid.className = "fixture-grid";
+    for (const category of group.categories) grid.append(categoryTile(category, section));
+    nodes.push(heading, grid);
+  }
+  return nodes;
+}
+
+function categoryTile(category: LibraryCategory, section: "main" | "extra"): HTMLButtonElement {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "fixture-tile";
+  control.append(fixtureIcon(category.id));
+  const name = document.createElement("span");
+  name.className = "fixture-tile-name";
+  name.textContent = category.items.length === 1 ? category.items[0].label : category.label;
+  const meta = document.createElement("span");
+  meta.className = "fixture-tile-meta";
+  meta.textContent = category.items.length === 1 ? variantDetail(category.items[0]) : `${category.items.length} sizes`;
+  control.append(name, meta);
+  control.setAttribute("aria-label", name.textContent ?? category.label);
+  if (category.items.length === 1) {
+    control.dataset.key = category.items[0].key;
+    control.addEventListener("click", (event) => {
+      event.stopPropagation();
+      choosePaletteItem(category.items[0]);
+    });
+  } else {
+    control.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openCategory = `${section}:${category.id}`;
+      fixtureSignature = "";
+      syncFixtureSheet();
+    });
+  }
+  return control;
+}
+
+function sizeView(category: LibraryCategory, back: () => void): HTMLElement {
+  const wrap = document.createElement("div");
+  const backButton = document.createElement("button");
+  backButton.type = "button";
+  backButton.className = "fixture-back";
+  backButton.textContent = "All fixtures";
+  backButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    back();
+  });
+  const heading = document.createElement("h3");
+  heading.className = "fixture-heading";
+  heading.textContent = category.label;
+  const list = document.createElement("div");
+  list.className = "size-list";
+  for (const item of category.items) list.append(sizeCard(item));
+  wrap.append(backButton, heading, list);
+  return wrap;
+}
+
+function sizeCard(item: PaletteItem, ndis = false): HTMLButtonElement {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "size-card";
+  control.dataset.key = item.key;
+  const title = document.createElement("strong");
+  title.textContent = item.label;
+  const detail = document.createElement("small");
+  detail.textContent = ndis ? `${variantDetail(item)} · NDIS` : variantDetail(item);
+  control.setAttribute("aria-label", item.label);
+  control.append(title, detail);
+  control.addEventListener("click", (event) => {
+    event.stopPropagation();
+    choosePaletteItem(item);
+  });
+  return control;
+}
+
+function recentChip(item: PaletteItem): HTMLButtonElement {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "recent-chip";
+  control.dataset.key = item.key;
+  control.textContent = item.label;
+  control.addEventListener("click", (event) => {
+    event.stopPropagation();
+    choosePaletteItem(item);
+  });
+  return control;
+}
+
+function searchResults(job: JobType, query: string): HTMLElement {
+  const wrap = document.createElement("div");
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const accessibility = new Set(fixtureLibrary(job).accessibility.flatMap((group) => group.categories.flatMap((category) => category.items.map((item) => item.key))));
+  const matches = libraryItems(job).filter((item) => {
+    const hay = `${item.label} ${variantDetail(item)} ${item.kind ?? ""} ${item.tool ?? ""}`.toLowerCase();
+    return tokens.every((token) => hay.includes(token));
+  });
+  if (matches.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "fixture-empty";
+    empty.textContent = "No fixtures match.";
+    wrap.append(empty);
+    return wrap;
+  }
+  const list = document.createElement("div");
+  list.className = "size-list";
+  for (const item of matches) list.append(sizeCard(item, accessibility.has(item.key)));
+  wrap.append(list);
+  return wrap;
+}
+
+function choosePaletteItem(item: PaletteItem): void {
+  rememberRecent(item.key);
+  editor.setPaletteItem(item);
+}
+
+function readRecent(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((key) => typeof key === "string").slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecent(key: string): void {
+  const next = [key, ...readRecent().filter((item) => item !== key)].slice(0, 8);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Private browsing can refuse storage. The sheet still works.
+  }
+  fixtureSignature = "";
 }
 
 function markPalette(): void {
@@ -649,7 +850,7 @@ function markPalette(): void {
 }
 
 function palettePressed(key: string): boolean {
-  const item = [...paletteFor(editor.plan.jobType).primary, ...paletteFor(editor.plan.jobType).accessibility].find((entry) => entry.key === key);
+  const item = libraryItems(editor.plan.jobType).find((entry) => entry.key === key);
   if (!item) return false;
   if (item.tool) return editor.tool === item.tool;
   if (editor.tool !== "fixture" || item.kind !== editor.fixtureKind) return false;
@@ -659,12 +860,37 @@ function palettePressed(key: string): boolean {
   return true;
 }
 
-function paletteButton(item: PaletteItem): HTMLButtonElement {
-  const control = button(item.label, () => editor.setPaletteItem(item));
-  control.dataset.key = item.key;
-  if (item.kind) control.dataset.fixture = item.kind;
-  return control;
+function fixtureIcon(id: string): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 32 32");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = FIXTURE_ICONS[id] ?? FIXTURE_ICONS.generic;
+  return svg;
 }
+
+const FIXTURE_ICONS: Record<string, string> = {
+  toilet: `<rect x="9" y="3" width="14" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="16" cy="20" rx="8" ry="7" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
+  basin: `<ellipse cx="16" cy="18" rx="10" ry="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 6v6M12 8h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  vanity: `<rect x="4" y="10" width="24" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="16" cy="17" rx="6" ry="4" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  shower: `<rect x="6" y="6" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8l16 16M8 16l8 8M16 8l8 8" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="16" cy="16" r="1.4" fill="currentColor"/>`,
+  bath: `<rect x="4" y="9" width="24" height="14" rx="6" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
+  door: `<path d="M8 26V6h10v20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M18 26A10 10 0 0 0 18 6" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  slider: `<rect x="4" y="10" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M18 16h8M22 12l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
+  window: `<rect x="5" y="7" width="22" height="18" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 16h22M16 7v18" stroke="currentColor" stroke-width="1.3"/>`,
+  grab: `<path d="M6 18h20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="24" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  towel: `<path d="M7 12h18M7 20h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 9v14M23 9v14" stroke="currentColor" stroke-width="1.4"/>`,
+  hook: `<path d="M12 6h8v6a4 4 0 0 1-8 0" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16v8" stroke="currentColor" stroke-width="1.6"/>`,
+  roll: `<circle cx="16" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 22h16" stroke="currentColor" stroke-width="1.5"/>`,
+  curtain: `<path d="M6 8h20" stroke="currentColor" stroke-width="1.6"/><path d="M8 8c2 6 2 10 0 16M16 8c2 6 2 10 0 16M24 8c-2 6-2 10 0 16" fill="none" stroke="currentColor" stroke-width="1.3"/>`,
+  turning: `<circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>`,
+  mirror: `<rect x="8" y="4" width="16" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 10h8" stroke="currentColor" stroke-width="1.3"/>`,
+  niche: `<path d="M6 6h6v20H6M26 6h-6v20h6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="12" y="11" width="8" height="10" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  gpo: `<circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="13" cy="15" r="1.2" fill="currentColor"/><circle cx="19" cy="15" r="1.2" fill="currentColor"/>`,
+  switch: `<rect x="10" y="6" width="12" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 12v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  exhaust: `<circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8v8l5 3" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  light: `<circle cx="16" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M16 4v3M16 25v3M4 16h3M25 16h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`,
+  generic: `<rect x="6" y="6" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
+};
 
 function button(text: string, onClick: () => void, id?: string): HTMLButtonElement {
   const control = document.createElement("button");

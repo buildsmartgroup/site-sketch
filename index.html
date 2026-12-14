@@ -135,10 +135,23 @@
           </div>
         </div>
         <div id="inspector" hidden></div>
-        <div id="palette" hidden>
-          <div id="palette-main"></div>
-          <button id="palette-ndis" type="button" hidden aria-expanded="false">NDIS / accessibility items</button>
-          <div id="palette-extra" hidden></div>
+        <div id="palette" class="fixture-sheet" hidden>
+          <div class="fixture-panel" role="dialog" aria-label="Fixtures">
+            <div class="fixture-head">
+              <h2>Fixtures</h2>
+              <button id="fixture-close" type="button">Close</button>
+            </div>
+            <label class="fixture-search">
+              <span class="sr-only">Search fixtures and sizes</span>
+              <input id="fixture-search" type="search" placeholder="Search fixtures and sizes" autocomplete="off" enterkeyhint="search" />
+            </label>
+            <div id="fixture-recent"></div>
+            <div class="fixture-scroll">
+              <div id="palette-main"></div>
+              <button id="palette-ndis" type="button" hidden aria-expanded="false">NDIS / accessibility items</button>
+              <div id="palette-extra" hidden></div>
+            </div>
+          </div>
         </div>
 
         <footer id="statusbar">
