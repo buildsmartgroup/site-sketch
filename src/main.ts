@@ -6,6 +6,7 @@ import { screenLabels } from "./labels";
 import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
 import { planToPdfBlob } from "./pdf";
 import { fixtureById, openingById, removalState, roomById, sanitizePlan } from "./plan";
+import { startUpdateChecks } from "./pwa";
 import { paint } from "./render";
 import { fileStem, saveFile } from "./share";
 import { emptyPlan, isThickness, type DimTarget, type JobType, type PlanMeta, type Project, type Tool, type View } from "./types";
@@ -160,8 +161,13 @@ document.addEventListener("visibilitychange", () => {
 new ResizeObserver(() => measureAndRender()).observe(stage);
 
 void boot();
+startUpdateChecks();
 
 async function boot(): Promise<void> {
+  for (const id of ["list-version", "app-version"]) {
+    const node = document.getElementById(id);
+    if (node) node.textContent = __APP_VERSION__;
+  }
   try {
     projects = await listProjects();
     storageError.hidden = true;
