@@ -59,6 +59,7 @@ describe("room drag resize", () => {
       head: 2040,
       origin: "existing",
       removal: "remove",
+      locked: false,
     });
     const marked = withDoor.walls.find((wall) => wall.id === "bottom")!;
     marked.removal = "remove";

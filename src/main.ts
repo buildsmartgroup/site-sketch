@@ -3,10 +3,11 @@ import { Editor, type Pending, type PointerInput } from "./editor";
 import { CATALOG, fixtureLibrary, libraryItems, variantDetail, type LibraryCategory, type PaletteItem } from "./fixtures";
 import { niceScaleMm, parseMm, worldToScreen } from "./geometry";
 import { screenLabels } from "./labels";
-import { DOOR_WIDTHS, WINDOW_WIDTHS } from "./openings";
+import { DOOR_WIDTHS, WINDOW_WIDTHS, openingFrame } from "./openings";
 import { planToPdfBlob } from "./pdf";
+import { isVisible } from "./phase";
 import { createDriveBackup } from "./drive-backup";
-import { fixtureById, openingById, removalState, roomById, roomMetrics, sanitizePlan } from "./plan";
+import { fixtureById, openingById, removalState, roomById, roomMetrics, sanitizePlan, sketchTitle } from "./plan";
 import { startUpdateChecks } from "./pwa";
 import { paint } from "./render";
 import { fileStem, saveFile } from "./share";
@@ -437,6 +438,7 @@ function render(): void {
   });
   renderLabels(plan);
   renderResizeHandles();
+  renderLockBadges(plan);
   renderInspector();
   renderChrome();
 }
@@ -502,9 +504,56 @@ function renderResizeHandles(): void {
   }
 }
 
+function renderLockBadges(plan: ReturnType<Editor["displayPlan"]>): void {
+  for (const fixture of plan.fixtures) {
+    if (!fixture.locked || fixture.id.startsWith("preview-") || !isVisible(fixture, editor.sheet)) continue;
+    overlay.append(lockBadge(fixture.x, fixture.y, () => editor.choose({ kind: "fixture", id: fixture.id })));
+  }
+  for (const opening of plan.openings) {
+    if (!opening.locked || opening.id.startsWith("preview-") || !isVisible(opening, editor.sheet)) continue;
+    const wall = editor.plan.walls.find((item) => item.id === opening.wallId);
+    const frame = wall && openingFrame(wall, opening);
+    if (!frame) continue;
+    overlay.append(lockBadge(frame.center.x, frame.center.y, () => editor.choose({ kind: "opening", id: opening.id })));
+  }
+}
+
+function lockBadge(x: number, y: number, onPress: () => void): HTMLButtonElement {
+  const screen = worldToScreen({ x, y }, editor.view);
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "lock-badge";
+  node.setAttribute("aria-label", "Locked");
+  node.style.left = `${screen.x}px`;
+  node.style.top = `${screen.y}px`;
+  node.innerHTML = PADLOCK;
+  node.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPress();
+  });
+  return node;
+}
+
+function lockButton(kind: "fixture" | "opening", id: string, locked: boolean): HTMLButtonElement {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.id = locked ? "unlock-item" : "lock-item";
+  control.className = "lock-btn";
+  control.innerHTML = `${PADLOCK}<span>${locked ? "Unlock" : "Lock"}</span>`;
+  control.addEventListener("click", (event) => {
+    event.stopPropagation();
+    editor.lockItem(kind, id, !locked);
+  });
+  return control;
+}
+
+const PADLOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+
 function renderInspector(): void {
-  const key = inspectorSignature();
-  const show = editor.selection.kind !== "none";
+  const lockedCount = editor.plan.fixtures.filter((item) => item.locked).length + editor.plan.openings.filter((item) => item.locked).length;
+  const key = `${inspectorSignature()}|locks:${lockedCount}`;
+  const show = editor.selection.kind !== "none" || lockedCount > 0;
   inspector.hidden = !show;
   if (!show) {
     inspectorKey = "";
@@ -513,10 +562,24 @@ function renderInspector(): void {
   if (key === inspectorKey) return;
   inspectorKey = key;
   inspector.replaceChildren();
+  if (editor.selection.kind === "none") {
+    const label = document.createElement("span");
+    label.className = "inspector-label";
+    label.textContent = `${lockedCount} locked`;
+    inspector.append(label, unlockAllButton());
+    return;
+  }
   const label = document.createElement("span");
   label.className = "inspector-label";
   label.textContent = editor.hudText() || "Selected";
   inspector.append(label);
+  if (editor.selection.kind === "fixture" || editor.selection.kind === "opening") {
+    const item = editor.selection.kind === "fixture"
+      ? fixtureById(editor.plan, editor.selection.id)
+      : openingById(editor.plan, editor.selection.id);
+    if (item) inspector.append(lockButton(editor.selection.kind, item.id, item.locked));
+  }
+  if (lockedCount > 0) inspector.append(unlockAllButton());
   const removal = removalState(editor.plan, editor.selection);
   if (removal) inspector.append(button(removal === "remove" ? "Keep" : "Mark remove", () => editor.toggleRemoval(), "remove-toggle"));
   if (editor.selection.kind === "room") {
@@ -626,6 +689,19 @@ function renderInspector(): void {
   }
 }
 
+function unlockAllButton(): HTMLButtonElement {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.id = "unlock-all";
+  control.className = "lock-btn";
+  control.textContent = "Unlock all";
+  control.addEventListener("click", (event) => {
+    event.stopPropagation();
+    editor.unlockAll();
+  });
+  return control;
+}
+
 function inspectorSignature(): string {
   const selection = editor.selection;
   if (selection.kind === "opening") return JSON.stringify(openingById(editor.plan, selection.id));
@@ -674,7 +750,12 @@ function renderChrome(): void {
   syncFixtureSheet();
   const jobTypeButton = document.querySelector<HTMLButtonElement>("#job-type")!;
   jobTypeButton.textContent = editor.plan.jobType === "private" ? "Private" : "NDIS";
-  if (current) projectName.textContent = current.name;
+  if (current) {
+    const title = sketchTitle(editor.plan);
+    if (current.name !== title) current.name = title;
+    projectName.textContent = title;
+    projectName.title = title;
+  }
 }
 
 const RECENT_KEY = "site-sketch.recent-fixtures";

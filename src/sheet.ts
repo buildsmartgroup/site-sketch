@@ -1,4 +1,4 @@
-import { contentBounds } from "./plan";
+import { contentBounds, sketchTitle } from "./plan";
 import { paint } from "./render";
 import { chooseScale, scaleLabel } from "./scale";
 import type { Plan, Sheet, View } from "./types";
@@ -199,8 +199,8 @@ function drawTitle(
     }
   };
   write("BUILDSMART GROUP", 13, true, 16);
-  write("Builders Licence DBU 46138", 10, false, 13);
-  write("NDIS Provider 4-GQRXUP3", 10, false, 13);
+  write("Builders Licence CDB-U 59708", 10, false, 13);
+  write("Registered NDIS Provider 405 012 9043", 10, false, 13);
   write("info@buildsmartgroup.com.au", 10, false, 16);
   rule(ctx, x, cursor, width);
   cursor += 18;
@@ -212,7 +212,7 @@ function drawTitle(
   const meta = plan.meta;
   for (const [label, value] of [
     ["JOB TYPE", plan.jobType === "private" ? "Private" : "NDIS"],
-    ["PROJECT", meta.project],
+    ["PROJECT", sketchTitle(plan)],
     ["CLIENT", meta.client],
     ["ADDRESS", meta.address],
     ["DRAWN", meta.drawnBy],

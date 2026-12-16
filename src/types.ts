@@ -64,6 +64,8 @@ export type Opening = {
   head: number;
   origin: Origin;
   removal: Removal;
+  /** When true, taps and drags pass through to whatever is underneath. */
+  locked: boolean;
 };
 
 export type JobType = "ndis" | "private";
@@ -124,6 +126,8 @@ export type Fixture = {
   /** Anchor position along the wall, from wall.a. Null when not snapped. */
   along: number | null;
   side: Side;
+  /** When true, taps and drags pass through to whatever is underneath. */
+  locked: boolean;
 };
 
 export type Callout = {

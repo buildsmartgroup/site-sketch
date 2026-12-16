@@ -41,7 +41,7 @@ The file is one sketch with two sheets:
 
 Version 1 files (walls and rooms only) load as version 2. Missing `origin` becomes `"existing"`, missing `removal` becomes `"keep"`. Missing `jobType` becomes `"ndis"`. `"private"` selects the residential fixture library. Changing `jobType` does not remove fixtures already placed.
 
-`screen: true` on a shower draws a frameless screen. `hob: true` draws a hob; false is hobless. Older fixtures omit both and load as false.
+`screen: true` on a shower draws a frameless screen. `hob: true` draws a hob; false is hobless. Older fixtures omit both and load as false. `locked: true` on a fixture or opening keeps it out of tap and drag selection. Older sketches omit it and load as unlocked.
 
 ## Walls
 

@@ -167,7 +167,7 @@ button { touch-action: manipulation; cursor: pointer; }
   padding: 4px 8px;
   background: var(--bar);
   border-bottom: 2px solid var(--green);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .phase-toggle { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: white; }
 .phase-toggle button {
@@ -195,12 +195,14 @@ button { touch-action: manipulation; cursor: pointer; }
 #back { padding: 0 12px; color: var(--navy); font-weight: 650; }
 #project-name {
   margin: 0;
+  flex: 1 1 6rem;
+  max-width: 16rem;
+  min-width: 0;
   font-size: 18px;
   font-weight: 650;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 .top-actions { margin-left: auto; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .top-actions button { min-width: 44px; min-height: 44px; padding: 0 10px; }
@@ -637,6 +639,35 @@ button:disabled { opacity: 0.35; }
 }
 #palette button[aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--navy); color: white; }
 .inspector-label { font-weight: 750; color: var(--navy); white-space: nowrap; padding-right: 4px; }
+.lock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+}
+.lock-btn svg { width: 18px; height: 18px; }
+.lock-badge {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -120%);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--navy);
+  pointer-events: auto;
+}
+.lock-badge svg {
+  width: 16px;
+  height: 16px;
+  padding: 3px;
+  border-radius: 999px;
+  background: white;
+  border: 1.5px solid var(--navy);
+}
 #remove-toggle { color: var(--danger); border-color: #e3c4c0; }
 
 .room-label, .callout-label, .text-label, .opening-label, .manual-label {
