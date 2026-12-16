@@ -261,6 +261,7 @@ export function makeFixture(
     clearance: false,
     screen: false,
     hob: false,
+    locked: false,
     removal: "keep",
     wallId: null,
     along: null,

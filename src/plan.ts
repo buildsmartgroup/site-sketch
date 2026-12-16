@@ -145,6 +145,7 @@ export function sanitizePlan(input: unknown): Plan {
         head: num(opening.head, kind === "window" ? 2100 : 2040, 0, 8000),
         origin: originOf(opening.origin),
         removal: removalOf(opening.removal),
+        locked: opening.locked === true,
       });
     }
   }
@@ -180,6 +181,7 @@ export function sanitizePlan(input: unknown): Plan {
         wallId,
         along: wallId && typeof fixture.along === "number" && Number.isFinite(fixture.along) ? fixture.along : null,
         side: sideOf(fixture.side),
+        locked: fixture.locked === true,
       });
     }
   }
@@ -633,7 +635,7 @@ export function updateOpening(
 export function moveOpeningTo(plan: Plan, id: string, offset: number, grid: number): Plan {
   const opening = openingById(plan, id);
   const wall = opening && wallById(plan, opening.wallId);
-  if (!opening || !wall) return plan;
+  if (!opening || opening.locked || !wall) return plan;
   const next = clonePlan(plan);
   const target = openingById(next, id)!;
   const snapped = snapOpening(wall, { ...target, offset }, grid);
@@ -677,7 +679,7 @@ export function updateFixture(
 
 export function moveFixtureTo(plan: Plan, id: string, target: Point, grid: number, tolMm: number, sheet: Sheet): Plan {
   const fixture = fixtureById(plan, id);
-  if (!fixture) return plan;
+  if (!fixture || fixture.locked) return plan;
   const next = clonePlan(plan);
   const index = next.fixtures.findIndex((item) => item.id === id);
   next.fixtures[index] = snapNewFixture(plan, fixture, target, grid, tolMm, sheet);
@@ -1107,18 +1109,54 @@ export function hitTest(plan: Plan, world: Point, pxPerMm: number, sheet?: Sheet
   return { kind: "none" };
 }
 
+export function sketchTitle(plan: Plan): string {
+  const job = plan.meta.project.trim();
+  if (job) return job;
+  const room = plan.rooms.find((item) => item.name.trim());
+  if (room) return room.name.trim();
+  return "Untitled sketch";
+}
+
+export function setItemLocked(plan: Plan, kind: "fixture" | "opening", id: string, locked: boolean): Plan {
+  const next = clonePlan(plan);
+  if (kind === "fixture") {
+    const fixture = fixtureById(next, id);
+    if (!fixture || fixture.locked === locked) return plan;
+    fixture.locked = locked;
+    return next;
+  }
+  const opening = openingById(next, id);
+  if (!opening || opening.locked === locked) return plan;
+  opening.locked = locked;
+  return next;
+}
+
+export function unlockAll(plan: Plan): Plan {
+  if (!plan.fixtures.some((item) => item.locked) && !plan.openings.some((item) => item.locked)) return plan;
+  const next = clonePlan(plan);
+  for (const fixture of next.fixtures) fixture.locked = false;
+  for (const opening of next.openings) opening.locked = false;
+  return next;
+}
+
 export function hitTestScene(plan: Plan, world: Point, pxPerMm: number, sheet: Sheet): Selection {
   const slop = pxPerMm > 0 ? 16 / pxPerMm : 16;
-  for (let index = plan.fixtures.length - 1; index >= 0; index -= 1) {
-    const fixture = plan.fixtures[index];
-    if (fixture.id.startsWith("preview-") || !isVisible(fixture, sheet)) continue;
-    if (hitsFixture(fixture, world, slop)) return { kind: "fixture", id: fixture.id };
+  const hits: { selection: Selection; area: number; opening: boolean }[] = [];
+  for (const fixture of plan.fixtures) {
+    if (fixture.id.startsWith("preview-") || fixture.locked || !isVisible(fixture, sheet)) continue;
+    if (!hitsFixture(fixture, world, slop)) continue;
+    hits.push({ selection: { kind: "fixture", id: fixture.id }, area: Math.abs(fixture.width * fixture.depth), opening: false });
   }
   for (const opening of plan.openings) {
-    if (opening.id.startsWith("preview-") || !isVisible(opening, sheet)) continue;
+    if (opening.id.startsWith("preview-") || opening.locked || !isVisible(opening, sheet)) continue;
     const wall = wallById(plan, opening.wallId);
     if (!wall || !isVisible(wall, sheet)) continue;
-    if (hitOpening(wall, opening, world, slop)) return { kind: "opening", id: opening.id };
+    if (!hitOpening(wall, opening, world, slop)) continue;
+    hits.push({ selection: { kind: "opening", id: opening.id }, area: opening.width, opening: true });
+  }
+  if (hits.length > 0) {
+    hits.sort((a, b) => Number(b.opening) - Number(a.opening) || a.area - b.area);
+    return hits[0].selection;
   }
   for (const callout of plan.callouts) {
     if (callout.id.startsWith("preview-") || callout.sheet !== sheet) continue;

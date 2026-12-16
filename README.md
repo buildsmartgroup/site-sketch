@@ -28,7 +28,7 @@ Sketches, including the job title block (client, address, drawn by, date, revisi
 
 ## Export
 
-**PDF** writes two A3 landscape sheets, Existing / Demolition and Proposed, at 1:30 or the next standard scale that fits. The title block carries Buildsmart Group, builders licence DBU 46138, NDIS provider 4-GQRXUP3, and info@buildsmartgroup.com.au, plus the job fields entered under **Job**.
+**PDF** writes two A3 landscape sheets, Existing / Demolition and Proposed, at 1:30 or the next standard scale that fits. The title block carries Buildsmart Group, builders licence CDB-U 59708, Registered NDIS Provider 405 012 9043, and info@buildsmartgroup.com.au, plus the job fields entered under **Job**.
 
 **JSON** downloads the version 2 plan described in `docs/plan-format.md`.
 

@@ -64,6 +64,7 @@ describe("phases", () => {
         head: 2040,
         origin: "existing",
         removal: "keep",
+        locked: false,
       },
     );
     const removed = markRemoval(plan, { kind: "wall", id: "bottom" }, "remove");
@@ -109,6 +110,7 @@ describe("openings", () => {
       head: 2040,
       origin: "existing",
       removal: "keep",
+      locked: false,
     };
     const frame = openingFrame(wall, door)!;
     expect(frame.hinge.x).toBeCloseTo(1500 - 410);
@@ -139,6 +141,7 @@ describe("fixtures", () => {
         height: 0,
         diameter: 0,
         clearance: false,
+        locked: false,
         screen: false,
         hob: false,
         origin: "existing",

@@ -60,6 +60,7 @@ export function resizeRoom(plan: Plan, roomId: string, handle: RoomHandle, at: P
     opening.pocket = clamped.pocket;
   }
   for (const fixture of next.fixtures) {
+    if (fixture.locked) continue;
     if (fixture.wallId && ids.has(fixture.wallId)) {
       fixture.wallId = null;
       fixture.along = null;

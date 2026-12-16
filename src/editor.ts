@@ -48,6 +48,7 @@ import {
   roomOfWall,
   rotateFixture,
   selectionAnchor,
+  setItemLocked,
   setMeta,
   setPlanJobType,
   setRoomInfo,
@@ -57,6 +58,7 @@ import {
   translateWalls,
   updateCallout,
   updateFixture,
+  unlockAll as unlockAllItems,
   updateNote,
   updateOpening,
   wallById,
@@ -156,6 +158,7 @@ export class Editor {
   private draft: Draft | null = null;
   private moving: MoveSession | null = null;
   private resizing: ResizeSession | null = null;
+  private touchSelect: { pointerId: number; x: number; y: number; moved: boolean } | null = null;
   private gesture: Gesture | null = null;
   private onCommit: (plan: Plan) => void;
   private onView: () => void;
@@ -470,6 +473,16 @@ export class Editor {
     this.commit(setMeta(this.plan, meta));
   }
 
+  lockItem(kind: "fixture" | "opening", id: string, locked = true): void {
+    if (locked) this.selection = { kind: "none" };
+    this.commit(setItemLocked(this.plan, kind, id, locked));
+  }
+
+  unlockAll(): void {
+    this.selection = { kind: "none" };
+    this.commit(unlockAllItems(this.plan));
+  }
+
   setFixtureFields(id: string, patch: Parameters<typeof updateFixture>[2]): void {
     this.commit(updateFixture(this.plan, id, patch));
   }
@@ -548,8 +561,12 @@ export class Editor {
     if (input.pointerType === "touch") {
       if (this.penIsActive() || this.draft?.pointerType === "pen") return;
       const touches = this.touches();
-      if (touches.length >= 2) this.beginPinch(touches);
-      else this.gesture = { mode: "pan", lastX: input.x, lastY: input.y };
+      if (touches.length >= 2) {
+        this.touchSelect = null;
+        this.beginPinch(touches);
+      } else if (this.tool === "select") {
+        this.touchSelect = { pointerId: input.pointerId, x: input.x, y: input.y, moved: false };
+      } else this.gesture = { mode: "pan", lastX: input.x, lastY: input.y };
       return;
     }
 
@@ -614,6 +631,10 @@ export class Editor {
     }
     if (input.pointerType === "touch") {
       if (this.penIsActive() || this.draft?.pointerType === "pen") return;
+      if (this.touchSelect?.pointerId === input.pointerId) {
+        if (Math.hypot(input.x - this.touchSelect.x, input.y - this.touchSelect.y) > 10) this.touchSelect.moved = true;
+        return;
+      }
       const touches = this.touches();
       if (touches.length >= 2) {
         this.updatePinch(touches);
@@ -655,6 +676,13 @@ export class Editor {
       this.resizing = null;
       if (session.moved) this.commit(this.plan);
       else this.onView();
+      return;
+    }
+    if (this.touchSelect?.pointerId === input.pointerId) {
+      const tap = this.touchSelect;
+      this.touchSelect = null;
+      if (!tap.moved) this.selectAt(screenToWorld({ x: tap.x, y: tap.y }, this.view));
+      this.onView();
       return;
     }
     if (input.pointerType === "touch") {
@@ -808,6 +836,7 @@ export class Editor {
         head: spec.head,
         origin: this.drawnOrigin(),
         removal: "keep",
+        locked: false,
       }, this.snapMm());
       this.selection = { kind: "opening", id };
       this.commit(addOpening(this.plan, opening));
@@ -842,6 +871,12 @@ export class Editor {
       return;
     }
     this.onView();
+  }
+
+  private selectAt(world: Point): void {
+    this.selection = hitTestScene(this.plan, world, this.view.pxPerMm, this.sheet);
+    this.syncThicknessFromSelection();
+    this.moving = null;
   }
 
   private beginSelect(pointerId: number, world: Point): void {
@@ -884,6 +919,7 @@ export class Editor {
       head: spec.head,
       origin: this.drawnOrigin(),
       removal: "keep",
+      locked: false,
     }, this.snapMm());
     const next = clonePlan(plan);
     next.openings.push(opening);
@@ -969,6 +1005,7 @@ export class Editor {
     this.draft = null;
     this.moving = null;
     this.resizing = null;
+    this.touchSelect = null;
     this.gesture = null;
     this.plan = this.history.current();
     if (notify) this.onView();
